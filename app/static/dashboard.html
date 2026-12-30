@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#090d12"><title>AURUM Intelligence</title>
+<style>
+:root{color-scheme:dark;font-family:Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif;background:#090d12;color:#eef2f5}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -20%,#26301f 0,transparent 48%),#090d12;min-height:100vh}
+main{width:min(920px,100%);margin:auto;padding:24px 16px 48px}.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.brand{font-size:22px;font-weight:850;letter-spacing:3px;color:#e6bd57}.sub{color:#929ba5;font-size:12px;margin-top:4px}
+button,a.btn{border:1px solid #8f7437;background:#d8ae4b;color:#17140c;border-radius:11px;padding:12px 16px;font-weight:800;text-decoration:none;cursor:pointer}
+.panel{background:#111820;border:1px solid #27313a;border-radius:18px;padding:18px;margin-top:16px;box-shadow:0 12px 32px #0004}
+.headline{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.kicker{font-size:11px;color:#9aa5ae;letter-spacing:1.5px;text-transform:uppercase}
+.decision{font-size:clamp(34px,8vw,54px);font-weight:900;letter-spacing:1px;margin:8px 0}
+.wait{color:#e8bd58}.buy{color:#5bd49b}.sell{color:#ff7d78}
+.status{font-size:12px;color:#9aa5ae}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:16px}
+.metric{background:#0b1117;border:1px solid #25313a;border-radius:13px;padding:13px;min-width:0}.metric span{display:block;color:#8e9aa4;font-size:11px;margin-bottom:7px}.metric strong{font-size:18px;overflow-wrap:anywhere}
+h2{font-size:14px;margin:0 0 12px;color:#e5c36f}.reason{padding:10px 0;border-bottom:1px solid #27313a;color:#c5cdd3;font-size:13px}.reason:last-child{border:0}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:14px}.muted{color:#98a3ac;font-size:12px;line-height:1.6}.links{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}.links a{color:#e6bd57;font-size:13px}
+.error{color:#ff928a}.footer{margin-top:18px;color:#78848e;font-size:11px;line-height:1.6}
+@media(max-width:560px){.cols{grid-template-columns:1fr}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.panel{padding:15px}}
+</style></head>
+<body><main>
+<div class="top"><div><div class="brand">AURUM</div><div class="sub">GOLD MARKET INTELLIGENCE · RESEARCH MODE</div></div><button id="refresh">Refresh analysis</button></div>
+<section class="panel">
+<div class="headline"><div class="kicker">Current setup · XAU/USD</div><div id="updated" class="status">Waiting for market data…</div></div>
+<div id="decision" class="decision wait">LOADING</div><div id="summary" class="muted">Fetching the latest available candles for the 4H, 1H and 15m analysis.</div>
+<div class="grid">
+<div class="metric"><span>ENTRY / REFERENCE</span><strong id="entry">—</strong></div>
+<div class="metric"><span>STOP LOSS</span><strong id="sl">—</strong></div>
+<div class="metric"><span>TAKE PROFIT</span><strong id="tp">—</strong></div>
+<div class="metric"><span>REWARD : RISK</span><strong id="rr">—</strong></div>
+</div></section>
+<div class="cols">
+<section class="panel"><h2>Market structure</h2><div class="reason" id="trend">4H trend: —</div><div class="reason" id="levels">1H levels: —</div><div class="reason" id="confirm">15m confirmation: —</div><div class="reason" id="session">Trading session: —</div></section>
+<section class="panel"><h2>Why AURUM decided this</h2><div id="reasons" class="muted">Analysis reasons will appear here.</div></section>
+</div>
+<section class="panel"><h2>How to use the signal</h2><div class="muted">Only consider a BUY or SELL when AURUM displays that decision and all price levels are present. Enter the same levels in TradingView Paper Trading. If it says NO TRADE, stay out and wait for the next analysis. Do not treat a missing level as zero or guess an entry.</div><div class="links"><a href="/journal">Open paper-trade journal →</a><a href="/docs">API details →</a></div></section>
+<div class="footer">Research tool only. Signals are not guaranteed and may be wrong. Data can be delayed; confirm the current price and candle status in TradingView before any paper entry. No orders are placed by AURUM. Auto-refreshes every 60 seconds.</div>
+</main>
+<script>
+const el=id=>document.getElementById(id);
+const fmt=v=>v===null||v===undefined?'—':Number(v).toFixed(2);
+async function load(){
+ el('refresh').disabled=true;el('updated').textContent='Updating…';
+ try{
+  const res=await fetch('/api/v1/analysis/top-down',{cache:'no-store'});
+  const data=await res.json();if(!res.ok)throw new Error(data.detail||'Market-data request failed');
+  const d=data.decision||'NO TRADE', risk=data.risk||{}, h4=data.four_hour||{}, h1=data.one_hour||{}, m15=data.fifteen_minute||{}, s=data.sessions||{};
+  el('decision').textContent=d;el('decision').className='decision '+(d==='BUY'?'buy':d==='SELL'?'sell':'wait');
+  el('summary').textContent=d==='NO TRADE'?'No valid setup meets all AURUM rules right now. Wait; do not force a trade.':'A setup passed the current strategy filters. Review every level and confirm the live price in TradingView before paper trading.';
+  el('entry').textContent=fmt(risk.reference_price);el('sl').textContent=fmt(risk.stop_loss);el('tp').textContent=fmt(risk.take_profit);el('rr').textContent=risk.reward_to_risk==null?'—':'1 : '+fmt(risk.reward_to_risk);
+  el('trend').textContent='4H trend: '+(h4.bias||'—')+(h4.structure?' · '+h4.structure:'');
+  el('levels').textContent='1H support: '+fmt(h1.support)+' · resistance: '+fmt(h1.resistance)+' · zone tapped: '+(h1.zone_tapped?'Yes':'No');
+  el('confirm').textContent='15m confirmation: '+(m15.confirmation||'—')+' · '+(m15.evidence||'');
+  el('session').textContent='Session: '+(s.active?'ACTIVE':'INACTIVE')+' · London '+(s.london?'open':'closed')+' · New York '+(s.new_york?'open':'closed');
+  el('reasons').innerHTML=(data.reasons&&data.reasons.length)?data.reasons.map(x=>'<div class="reason"></div>').join(''):'No blocking reasons returned.';
+  [...el('reasons').children].forEach((node,i)=>node.textContent=data.reasons[i]);
+  el('updated').textContent='Updated '+new Date().toLocaleTimeString();
+ }catch(e){el('decision').textContent='DATA ERROR';el('decision').className='decision error';el('summary').textContent=e.message;el('updated').textContent='Could not update';}
+ finally{el('refresh').disabled=false;}
+}
+el('refresh').addEventListener('click',load);load();setInterval(load,60000);
+</script></body></html>
