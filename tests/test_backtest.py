@@ -38,5 +38,11 @@ def test_backtest_rejects_invalid_risk():
 
 def test_backtest_exposes_cost_and_data_limitations():
     result = run_backtest([], [], [])
-    assert "spread_and_slippage" in result["assumptions"]
+    assert "cost_model" in result["assumptions"]
+    assert result["summary"]["estimated_total_costs"] == 0
     assert "warning" in result
+
+
+def test_backtest_rejects_negative_cost_inputs():
+    with pytest.raises(ValueError):
+        run_backtest([], [], [], spread_price=-0.1)
