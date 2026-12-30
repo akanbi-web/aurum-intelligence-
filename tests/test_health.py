@@ -1,6 +1,7 @@
 from fastapi.testclient import TestClient
 
 from app.main import app
+from app.providers.twelvedata import MarketDataError, TwelveDataProvider
 
 client = TestClient(app)
 
@@ -11,7 +12,51 @@ def test_health_endpoint() -> None:
     assert response.json()["status"] == "ok"
 
 
-def test_market_status_does_not_claim_live_data() -> None:
+def test_market_status_does_not_claim_verified_feed() -> None:
     response = client.get("/api/v1/market/status")
     assert response.status_code == 200
     assert response.json()["provider_connected"] is False
+    assert response.json()["data_status"] == "api_key_required"
+
+
+def test_candles_requires_provider_key() -> None:
+    response = client.get("/api/v1/market/candles")
+    assert response.status_code == 503
+
+
+def test_provider_normalizes_candles(monkeypatch) -> None:
+    class FakeResponse:
+        def raise_for_status(self) -> None:
+            pass
+
+        def json(self) -> dict:
+            return {
+                "values": [
+                    {"datetime": "2026-12-30 02:05:00", "open": "2", "high": "4", "low": "1", "close": "3"},
+                    {"datetime": "2026-12-30 02:00:00", "open": "1", "high": "3", "low": "0.5", "close": "2"},
+                ]
+            }
+
+    monkeypatch.setattr("app.providers.twelvedata.settings.twelve_data_api_key", "test-key")
+    monkeypatch.setattr("app.providers.twelvedata.httpx.get", lambda *args, **kwargs: FakeResponse())
+    result = TwelveDataProvider().get_candles()
+    assert result["count"] == 2
+    assert result["candles"][0]["datetime"] == "2026-12-30 02:00:00"
+    assert result["candles"][0]["close"] == 2.0
+
+
+def test_provider_rejects_provider_error(monkeypatch) -> None:
+    class FakeResponse:
+        def raise_for_status(self) -> None:
+            pass
+
+        def json(self) -> dict:
+            return {"status": "error", "message": "invalid key"}
+
+    monkeypatch.setattr("app.providers.twelvedata.settings.twelve_data_api_key", "test-key")
+    monkeypatch.setattr("app.providers.twelvedata.httpx.get", lambda *args, **kwargs: FakeResponse())
+    try:
+        TwelveDataProvider().get_candles()
+        assert False, "Expected MarketDataError"
+    except MarketDataError:
+        pass
