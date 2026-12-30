@@ -1,6 +1,7 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException, Query
 
 from app.config import settings
+from app.providers.twelvedata import MarketDataError, TwelveDataProvider
 
 app = FastAPI(
     title=settings.app_name,
@@ -34,8 +35,31 @@ def health() -> dict[str, str]:
 @app.get("/api/v1/market/status", tags=["market"])
 def market_status() -> dict[str, str | bool]:
     return {
-        "instrument": "XAUUSD",
-        "provider_connected": False,
-        "data_status": "not_configured",
-        "message": "No live market feed is connected. No prices or signals are fabricated.",
+        "instrument": settings.market_symbol,
+        "provider": "Twelve Data",
+        "provider_connected": bool(settings.twelve_data_api_key),
+        "data_status": (
+            "configured_not_yet_verified"
+            if settings.twelve_data_api_key
+            else "api_key_required"
+        ),
+        "message": (
+            "Provider credentials are configured; request candles to verify access."
+            if settings.twelve_data_api_key
+            else "Add TWELVE_DATA_API_KEY in Render environment variables."
+        ),
     }
+
+
+@app.get("/api/v1/market/candles", tags=["market"])
+def market_candles(
+    interval: str = Query(default="5min", pattern="^(1min|5min|15min|30min|1h|4h|1day)$"),
+    outputsize: int = Query(default=100, ge=10, le=500),
+) -> dict:
+    try:
+        return TwelveDataProvider().get_candles(
+            interval=interval, outputsize=outputsize
+        )
+    except MarketDataError as exc:
+        status_code = 503 if "not configured" in str(exc) else 502
+        raise HTTPException(status_code=status_code, detail=str(exc)) from exc
