@@ -1,4 +1,7 @@
+from pathlib import Path
+
 from fastapi import FastAPI, HTTPException, Query
+from fastapi.responses import HTMLResponse
 
 from app.config import settings
 from app.analysis.top_down import analyse_top_down
@@ -108,3 +111,10 @@ def market_candles(
     except MarketDataError as exc:
         status_code = 503 if "not configured" in str(exc) else 502
         raise HTTPException(status_code=status_code, detail=str(exc)) from exc
+
+
+@app.get("/journal", response_class=HTMLResponse, tags=["paper trading"])
+def paper_trade_journal() -> HTMLResponse:
+    """Serve the browser-local paper trade journal."""
+    page = Path(__file__).parent / "static" / "journal.html"
+    return HTMLResponse(page.read_text(encoding="utf-8"))
