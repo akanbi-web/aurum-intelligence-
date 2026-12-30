@@ -65,7 +65,7 @@ def _session_status(now: datetime | None = None) -> dict[str, Any]:
     }
 
 
-def analyse_top_down(h4: list[dict[str, Any]], h1: list[dict[str, Any]], m15: list[dict[str, Any]]) -> dict[str, Any]:
+def analyse_top_down(h4: list[dict[str, Any]], h1: list[dict[str, Any]], m15: list[dict[str, Any]], now: datetime | None = None) -> dict[str, Any]:
     if min(len(h4), len(h1), len(m15)) < 12:
         return {"decision": "NO TRADE", "reason": "Insufficient candle history", "required": "At least 12 candles per timeframe"}
 
@@ -113,7 +113,7 @@ def analyse_top_down(h4: list[dict[str, Any]], h1: list[dict[str, Any]], m15: li
             reward = abs(target - current)
             rr = round(reward / risk, 2) if risk > 0 else None
 
-    session = _session_status()
+    session = _session_status(now)
     decision = "NO TRADE"
     reasons = []
     if bias == "NEUTRAL":
