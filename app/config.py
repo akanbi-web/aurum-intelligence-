@@ -7,6 +7,8 @@ class Settings(BaseSettings):
     environment: str = "production"
     twelve_data_api_key: str = ""
     market_symbol: str = "XAU/USD"
+    telegram_bot_token: str = ""
+    telegram_chat_id: str = ""
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
