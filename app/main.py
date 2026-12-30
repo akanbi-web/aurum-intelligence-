@@ -113,6 +113,13 @@ def market_candles(
         raise HTTPException(status_code=status_code, detail=str(exc)) from exc
 
 
+@app.get("/dashboard", response_class=HTMLResponse, tags=["analysis"])
+def analysis_dashboard() -> HTMLResponse:
+    """Serve the live AURUM signal dashboard."""
+    page = Path(__file__).parent / "static" / "dashboard.html"
+    return HTMLResponse(page.read_text(encoding="utf-8"))
+
+
 @app.get("/journal", response_class=HTMLResponse, tags=["paper trading"])
 def paper_trade_journal() -> HTMLResponse:
     """Serve the browser-local paper trade journal."""
