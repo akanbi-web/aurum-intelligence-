@@ -29,15 +29,34 @@ class TwelveDataProvider:
         }
 
         try:
-            response = httpx.get(self.BASE_URL, params=params, timeout=15.0)
+            response = httpx.get(self.BASE_URL, params=params, timeout=20.0)
             response.raise_for_status()
-            payload = response.json()
-        except (httpx.HTTPError, ValueError) as exc:
-            raise MarketDataError("Market-data provider request failed.") from exc
+        except httpx.HTTPStatusError as exc:
+            # Never include the request URL: it contains the API key.
+            raise MarketDataError(
+                f"Twelve Data returned HTTP {exc.response.status_code}."
+            ) from exc
+        except httpx.TimeoutException as exc:
+            raise MarketDataError("Twelve Data connection timed out.") from exc
+        except httpx.RequestError as exc:
+            raise MarketDataError(
+                f"Could not connect to Twelve Data ({type(exc).__name__})."
+            ) from exc
 
-        if "values" not in payload:
-            # Do not return provider messages verbatim; they may contain request details.
-            raise MarketDataError("Provider returned no candle data.")
+        try:
+            payload = response.json()
+        except ValueError as exc:
+            raise MarketDataError("Twelve Data returned an unreadable response.") from exc
+
+        if not isinstance(payload, dict) or "values" not in payload:
+            # Do not return provider messages verbatim; keep diagnostics secret-safe.
+            provider_code = payload.get("code") if isinstance(payload, dict) else None
+            if provider_code is not None:
+                raise MarketDataError(
+                    f"Twelve Data returned an API error (code {provider_code}). "
+                    "Check the symbol and your account's API access."
+                )
+            raise MarketDataError("Twelve Data returned no candle data.")
 
         candles = []
         for item in reversed(payload["values"]):
