@@ -106,7 +106,9 @@ def analyse_top_down(h4: list[dict[str, Any]], h1: list[dict[str, Any]], m15: li
         else:
             confirmation_reason = "Zone tapped; confirmation missing" if tapped else "Price has not tapped the 1H level"
 
-        if stop is not None and target is not None:
+        # Only calculate a trade R:R after the zone tap and a valid 15m trigger.
+        # Before that point there is no actionable entry price.
+        if tapped and confirmation == "CONFIRMED" and stop is not None and target is not None:
             risk = abs(current - stop)
             reward = abs(target - current)
             rr = round(reward / risk, 2) if risk > 0 else None
@@ -124,8 +126,10 @@ def analyse_top_down(h4: list[dict[str, Any]], h1: list[dict[str, Any]], m15: li
         reasons.append("Waiting for 15m confirmation")
     if not session["active"]:
         reasons.append("Outside London/New York session window")
-    if rr is None or rr < 2:
-        reasons.append("Available reward-to-risk is below 1:2 or cannot be calculated")
+    if rr is None:
+        reasons.append("Reward-to-risk not evaluated: waiting for a valid entry trigger and usable target")
+    elif rr < 2:
+        reasons.append("Confirmed setup offers less than the required 1:2 reward-to-risk")
     if bias in ("BUY", "SELL") and tapped and confirmation == "CONFIRMED" and session["active"] and rr is not None and rr >= 2:
         decision = bias
 
@@ -136,7 +140,7 @@ def analyse_top_down(h4: list[dict[str, Any]], h1: list[dict[str, Any]], m15: li
         "four_hour": {"bias": bias, **structure},
         "one_hour": {"support": levels["support"], "resistance": levels["resistance"], "selected_level": zone_price, "zone_tapped": tapped},
         "fifteen_minute": {"confirmation": confirmation, "evidence": confirmation_reason},
-        "risk": {"reference_price": current, "stop_loss": stop, "take_profit": target, "reward_to_risk": rr, "minimum_reward_to_risk": 2},
+        "risk": {"reference_price": current, "stop_loss": stop if confirmation == "CONFIRMED" and tapped else None, "take_profit": target if confirmation == "CONFIRMED" and tapped else None, "reward_to_risk": rr, "status": "evaluated" if rr is not None else "pending_entry_confirmation", "minimum_reward_to_risk": 2},
         "sessions": session,
         "reasons": reasons,
     }
