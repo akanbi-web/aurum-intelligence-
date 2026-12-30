@@ -2,6 +2,7 @@ from fastapi import FastAPI, HTTPException, Query
 
 from app.config import settings
 from app.analysis.top_down import analyse_top_down
+from app.backtesting.engine import run_backtest
 from app.providers.twelvedata import MarketDataError, TwelveDataProvider
 
 app = FastAPI(
@@ -64,6 +65,27 @@ def top_down_analysis() -> dict:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
     result = analyse_top_down(h4, h1, m15)
     return {"symbol": settings.market_symbol, **result}
+
+
+@app.get("/api/v1/backtest", tags=["backtesting"])
+def historical_backtest(
+    initial_equity: float = Query(default=10000, gt=0),
+    risk_percent: float = Query(default=1.0, gt=0, le=5),
+) -> dict:
+    """Replay the top-down strategy on available historical candles."""
+    provider = TwelveDataProvider()
+    try:
+        h4 = provider.get_candles(interval="4h", outputsize=500)["candles"]
+        h1 = provider.get_candles(interval="1h", outputsize=500)["candles"]
+        m15 = provider.get_candles(interval="15min", outputsize=500)["candles"]
+    except MarketDataError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    try:
+        return {"symbol": settings.market_symbol, **run_backtest(
+            h4, h1, m15, initial_equity=initial_equity, risk_percent=risk_percent
+        )}
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @app.get("/api/v1/market/candles", tags=["market"])
