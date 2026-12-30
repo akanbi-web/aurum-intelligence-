@@ -71,6 +71,9 @@ def top_down_analysis() -> dict:
 def historical_backtest(
     initial_equity: float = Query(default=10000, gt=0),
     risk_percent: float = Query(default=1.0, gt=0, le=5),
+    spread_price: float = Query(default=0.0, ge=0),
+    slippage_price: float = Query(default=0.0, ge=0),
+    commission_per_unit: float = Query(default=0.0, ge=0),
 ) -> dict:
     """Replay the top-down strategy on available historical candles."""
     provider = TwelveDataProvider()
@@ -82,7 +85,12 @@ def historical_backtest(
         raise HTTPException(status_code=502, detail=str(exc)) from exc
     try:
         return {"symbol": settings.market_symbol, **run_backtest(
-            h4, h1, m15, initial_equity=initial_equity, risk_percent=risk_percent
+            h4, h1, m15,
+            initial_equity=initial_equity,
+            risk_percent=risk_percent,
+            spread_price=spread_price,
+            slippage_price=slippage_price,
+            commission_per_unit=commission_per_unit,
         )}
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
