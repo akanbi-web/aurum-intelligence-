@@ -1,4 +1,6 @@
 from pathlib import Path
+from datetime import datetime, timezone
+from time import monotonic
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import HTMLResponse
@@ -7,6 +9,11 @@ from app.config import settings
 from app.analysis.top_down import analyse_top_down
 from app.backtesting.engine import run_backtest
 from app.providers.twelvedata import MarketDataError, TwelveDataProvider
+from app.notifications.telegram import (
+    TelegramNotificationError,
+    send_telegram_message,
+    telegram_is_configured,
+)
 
 app = FastAPI(
     title=settings.app_name,
@@ -125,3 +132,46 @@ def paper_trade_journal() -> HTMLResponse:
     """Serve the browser-local paper trade journal."""
     page = Path(__file__).parent / "static" / "journal.html"
     return HTMLResponse(page.read_text(encoding="utf-8"))
+
+
+_telegram_last_test_at = 0.0
+
+
+@app.get("/api/v1/telegram/status", tags=["notifications"])
+def telegram_status() -> dict[str, bool | str]:
+    """Report whether Telegram credentials are configured without exposing them."""
+    configured = telegram_is_configured()
+    return {
+        "configured": configured,
+        "message": "Telegram credentials are configured." if configured else
+        "Add TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID in Render to connect your bot.",
+    }
+
+
+@app.post("/api/v1/telegram/test", tags=["notifications"])
+def telegram_test_message() -> dict[str, str]:
+    """Send one fixed test message to the configured Telegram chat."""
+    global _telegram_last_test_at
+    if not telegram_is_configured():
+        raise HTTPException(
+            status_code=503,
+            detail="Telegram is not configured. Add TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID in Render.",
+        )
+    now = monotonic()
+    if now - _telegram_last_test_at < 60:
+        raise HTTPException(
+            status_code=429,
+            detail="A test message was sent recently. Wait 60 seconds before trying again.",
+        )
+    message = (
+        "🟡 AURUM INTELLIGENCE — CONNECTION TEST\\n\\n"
+        "Your Telegram bot is connected successfully.\\n"
+        "This is only a setup test, not a trading signal.\\n\\n"
+        f"Time: {datetime.now(timezone.utc).isoformat()}"
+    )
+    try:
+        send_telegram_message(message)
+    except TelegramNotificationError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    _telegram_last_test_at = now
+    return {"status": "sent", "message": "AURUM test message sent to Telegram."}
