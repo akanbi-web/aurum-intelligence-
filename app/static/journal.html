@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0b1220">
+<title>AURUM | Paper Trade Journal</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1220;--panel:#111c2e;--line:#26364d;--muted:#9aabc1;--text:#edf4ff;--gold:#e7b95d;--green:#38c98b;--red:#ff7272}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px system-ui,-apple-system,Segoe UI,sans-serif}
+main{max-width:1100px;margin:auto;padding:22px 16px 56px}.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:20px}
+.brand{font-size:13px;letter-spacing:2px;color:var(--gold);font-weight:800}.sub{color:var(--muted);font-size:13px;margin-top:5px}
+h1{font-size:25px;margin:5px 0}.panel{background:var(--panel);border:1px solid var(--line);border-radius:15px;padding:16px;margin:14px 0}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.stat{background:#0d1727;border:1px solid var(--line);padding:13px;border-radius:12px}.stat small{color:var(--muted);display:block}.stat strong{font-size:22px;display:block;margin-top:5px;font-variant-numeric:tabular-nums}
+form{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:11px}label{font-size:12px;color:var(--muted);display:block}input,select,textarea{width:100%;margin-top:5px;background:#0b1525;color:var(--text);border:1px solid var(--line);border-radius:9px;padding:11px;font:inherit;min-width:0}textarea{grid-column:1/-1;min-height:65px}
+button{border:1px solid var(--line);background:#1a2a40;color:var(--text);padding:10px 13px;border-radius:9px;font-weight:700;cursor:pointer}button.primary{background:var(--gold);color:#1b160c;border:0}button.danger{color:#ff9a9a}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.hint{font-size:12px;color:var(--muted);line-height:1.5}.tablewrap{overflow-x:auto}table{width:100%;border-collapse:collapse;min-width:720px}th,td{text-align:left;padding:11px 9px;border-bottom:1px solid var(--line);font-size:13px}th{color:var(--muted);font-weight:600}.win{color:var(--green)}.loss{color:var(--red)}.flat{color:var(--gold)}.empty{color:var(--muted);padding:24px;text-align:center}
+@media(max-width:700px){.stats{grid-template-columns:repeat(2,1fr)}form{grid-template-columns:repeat(2,minmax(0,1fr))}h1{font-size:22px}.panel{padding:13px}}
+</style></head>
+<body><main>
+<div class="top"><div><div class="brand">A U R U M &nbsp; / &nbsp; INTELLIGENCE</div><h1>Paper Trade Journal</h1><div class="sub">Track AURUM setups against your TradingView demo trades.</div></div><div class="hint">RESEARCH MODE · NO LIVE ORDERS</div></div>
+<div class="panel"><div class="stats">
+<div class="stat"><small>Closed trades</small><strong id="count">0</strong></div>
+<div class="stat"><small>Win rate</small><strong id="winrate">—</strong></div>
+<div class="stat"><small>Net result</small><strong id="netr">0.00R</strong></div>
+<div class="stat"><small>Average R</small><strong id="avgr">—</strong></div>
+</div></div>
+<div class="panel"><h2 style="font-size:17px;margin:0 0 14px">Record a completed demo trade</h2>
+<form id="tradeForm">
+<label>Date<input id="date" type="datetime-local" required></label>
+<label>Symbol<input id="symbol" value="XAU/USD" required></label>
+<label>Direction<select id="direction"><option>BUY</option><option>SELL</option></select></label>
+<label>Outcome<select id="outcome"><option>WIN</option><option>LOSS</option><option>BREAKEVEN</option></select></label>
+<label>Entry price<input id="entry" type="number" step="any" required placeholder="e.g. 3627.40"></label>
+<label>Stop loss<input id="stop" type="number" step="any" required></label>
+<label>Take profit<input id="target" type="number" step="any" placeholder="Optional"></label>
+<label>Exit price<input id="exit" type="number" step="any" required></label>
+<label style="grid-column:1/-1">Setup / notes<input id="notes" placeholder="e.g. 4H bearish, 1H resistance, 15m rejection"></label>
+</form>
+<div class="actions"><button class="primary" type="submit" form="tradeForm">Save trade</button><span class="hint" style="align-self:center">R is calculated from entry, stop and exit. Include the actual demo fill.</span></div>
+</div>
+<div class="panel"><div class="top" style="margin:0 0 10px"><h2 style="font-size:17px;margin:0">Trade history</h2><div class="actions" style="margin:0"><button id="export">Export backup</button><button id="importBtn">Import backup</button><input id="importFile" type="file" accept="application/json" hidden></div></div>
+<div class="tablewrap"><table><thead><tr><th>Date</th><th>Symbol</th><th>Side</th><th>Entry</th><th>Exit</th><th>Outcome</th><th>Result</th><th></th></tr></thead><tbody id="rows"></tbody></table><div id="empty" class="empty">No trades recorded yet. Add your first completed TradingView demo trade above.</div></div></div>
+<div class="hint">Your journal is saved in this browser on this device. It is not synced to AURUM's server or TradingView. Export backups regularly and keep them somewhere safe. Clearing browser site data can erase the journal.</div>
+</main>
+<script>
+const KEY="aurum-paper-journal-v1";let trades=[];
+const $=id=>document.getElementById(id);
+function load(){try{trades=JSON.parse(localStorage.getItem(KEY)||"[]");if(!Array.isArray(trades))trades=[]}catch(e){trades=[]}}
+function save(){localStorage.setItem(KEY,JSON.stringify(trades));render()}
+function rValue(t){const risk=Math.abs(t.entry-t.stop);if(!risk)return 0;return (t.direction==="BUY"?t.exit-t.entry:t.entry-t.exit)/risk}
+function fmt(n){return Number(n).toFixed(2)}
+function render(){
+ const closed=trades;const rs=closed.map(rValue);const wins=closed.filter(t=>t.outcome==="WIN").length;const sum=rs.reduce((a,b)=>a+b,0);
+ $("count").textContent=closed.length;$("winrate").textContent=closed.length?fmt(wins/closed.length*100)+"%":"—";$("netr").textContent=fmt(sum)+"R";$("netr").className=sum>0?"win":sum<0?"loss":"";
+ $("avgr").textContent=closed.length?fmt(sum/closed.length)+"R":"—";
+ $("rows").innerHTML=closed.slice().reverse().map(t=>{const r=rValue(t);return '<tr><td>'+esc(t.date.replace("T"," "))+'</td><td>'+esc(t.symbol)+'</td><td>'+t.direction+'</td><td>'+t.entry+'</td><td>'+t.exit+'</td><td class="'+(t.outcome==="WIN"?"win":t.outcome==="LOSS"?"loss":"flat")+'">'+t.outcome+'</td><td class="'+(r>0?"win":r<0?"loss":"flat")+'">'+fmt(r)+'R</td><td><button class="danger" data-del="'+t.id+'">Delete</button></td></tr>'}).join("");
+ $("empty").style.display=closed.length?"none":"block";
+}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+$("tradeForm").addEventListener("submit",e=>{
+ e.preventDefault();const t={id:Date.now().toString()+Math.random().toString(16).slice(2),date:$("date").value,symbol:$("symbol").value.trim(),direction:$("direction").value,outcome:$("outcome").value,entry:Number($("entry").value),stop:Number($("stop").value),target:$("target").value?Number($("target").value):null,exit:Number($("exit").value),notes:$("notes").value.trim()};
+ if(!t.symbol||![t.entry,t.stop,t.exit].every(Number.isFinite)||t.entry===t.stop){alert("Enter valid prices. Entry and stop must be different.");return}
+ const riskSide=t.direction==="BUY"?t.stop<t.entry:t.stop>t.entry;if(!riskSide){alert("Stop loss appears to be on the wrong side of entry for this direction.");return}
+ const actual=t.direction==="BUY"?t.exit-t.entry:t.entry-t.exit;
+ if((t.outcome==="WIN"&&actual<=0)||(t.outcome==="LOSS"&&actual>=0)||(t.outcome==="BREAKEVEN"&&Math.abs(actual)>0.0000001)){alert("The selected outcome does not match the entry and exit prices. Check them.");return}
+ trades.push(t);save();e.target.reset();$("symbol").value="XAU/USD";$("date").value=new Date().toISOString().slice(0,16);
+});
+$("rows").addEventListener("click",e=>{const id=e.target.dataset.del;if(id&&confirm("Delete this journal entry?")){trades=trades.filter(t=>t.id!==id);save()}});
+$("export").onclick=()=>{const blob=new Blob([JSON.stringify({app:"AURUM Paper Journal",version:1,exported_at:new Date().toISOString(),trades},null,2)],{type:"application/json"});const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="aurum-paper-journal-backup.json";a.click();URL.revokeObjectURL(a.href)};
+$("importBtn").onclick=()=>$("importFile").click();
+$("importFile").onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const data=JSON.parse(await f.text());const incoming=Array.isArray(data)?data:data.trades;if(!Array.isArray(incoming))throw Error();if(!confirm("Import "+incoming.length+" trades? This replaces the current journal."))return;trades=incoming;save();alert("Backup imported.")}catch(err){alert("That backup file could not be read.")}e.target.value=""};
+load();$("date").value=new Date().toISOString().slice(0,16);render();
+</script></body></html>
