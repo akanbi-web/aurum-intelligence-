@@ -28,10 +28,15 @@ def run_backtest(
     *,
     initial_equity: float = 10_000.0,
     risk_percent: float = 1.0,
+    spread_price: float = 0.0,
+    slippage_price: float = 0.0,
+    commission_per_unit: float = 0.0,
 ) -> dict[str, Any]:
     """Replay the live top-down rules using only candles closed at each decision time."""
     if initial_equity <= 0 or not 0 < risk_percent <= 5:
         raise ValueError("initial_equity must be positive and risk_percent must be between 0 and 5")
+    if min(spread_price, slippage_price, commission_per_unit) < 0:
+        raise ValueError("spread_price, slippage_price and commission_per_unit cannot be negative")
 
     ordered = sorted(m15, key=lambda c: _time(str(c["datetime"])))
     equity = float(initial_equity)
@@ -39,6 +44,8 @@ def run_backtest(
     max_drawdown = 0.0
     trades: list[dict[str, Any]] = []
     skipped = 0
+    total_costs = 0.0
+    gross_total_pnl = 0.0
     i = 0
 
     while i < len(ordered) - 1:
@@ -99,7 +106,12 @@ def run_backtest(
             i += 1
             continue
 
-        pnl = (exit_price - entry) * units if direction == "BUY" else (entry - exit_price) * units
+        gross_pnl = (exit_price - entry) * units if direction == "BUY" else (entry - exit_price) * units
+        # spread_price is the full quoted spread; slippage_price is per side.
+        trade_costs = units * (spread_price + 2 * slippage_price + commission_per_unit)
+        pnl = gross_pnl - trade_costs
+        total_costs += trade_costs
+        gross_total_pnl += gross_pnl
         equity += pnl
         peak = max(peak, equity)
         drawdown = (peak - equity) / peak * 100 if peak else 0.0
@@ -113,6 +125,8 @@ def run_backtest(
             "take_profit": round(float(target), 5),
             "exit": round(exit_price, 5),
             "outcome": outcome,
+            "gross_pnl": round(gross_pnl, 2),
+            "estimated_costs": round(trade_costs, 2),
             "pnl": round(pnl, 2),
             "equity_after": round(equity, 2),
             "reward_to_risk": round(reward_distance / risk_distance, 2),
@@ -129,7 +143,10 @@ def run_backtest(
         "assumptions": {
             "initial_equity": round(initial_equity, 2),
             "risk_per_trade_percent": risk_percent,
-            "spread_and_slippage": "Not yet modelled; results are optimistic until costs are added",
+            "spread_price": spread_price,
+            "slippage_price_per_side": slippage_price,
+            "commission_per_unit_round_turn": commission_per_unit,
+            "cost_model": "Costs are deducted from each closed trade; spread is full round-turn price spread and slippage is charged on entry and exit.",
             "position_sizing": "Fixed percentage of current equity divided by entry-to-stop price distance",
             "open_trades_at_end": "Excluded from closed-trade statistics",
         },
@@ -139,6 +156,8 @@ def run_backtest(
             "wins": wins,
             "losses": losses,
             "win_rate_percent": round(wins / len(trades) * 100, 2) if trades else 0.0,
+            "gross_pnl_before_costs": round(gross_total_pnl, 2),
+            "estimated_total_costs": round(total_costs, 2),
             "net_pnl": round(equity - initial_equity, 2),
             "ending_equity": round(equity, 2),
             "return_percent": round((equity / initial_equity - 1) * 100, 2),
@@ -148,5 +167,5 @@ def run_backtest(
         },
         "trades": trades[-100:],
         "trade_list_truncated": len(trades) > 100,
-        "warning": "Research only. No backtest guarantees future profitability. Spread, slippage, commissions and data-quality effects are not included yet.",
+        "warning": "Research only. No backtest guarantees future profitability. Results depend on the cost assumptions supplied and do not model variable spreads, market impact, financing or all data-quality effects.",
     }
