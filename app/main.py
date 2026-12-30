@@ -1,6 +1,7 @@
 from fastapi import FastAPI, HTTPException, Query
 
 from app.config import settings
+from app.analysis.top_down import analyse_top_down
 from app.providers.twelvedata import MarketDataError, TwelveDataProvider
 
 app = FastAPI(
@@ -49,6 +50,20 @@ def market_status() -> dict[str, str | bool]:
             else "Add TWELVE_DATA_API_KEY in Render environment variables."
         ),
     }
+
+
+@app.get("/api/v1/analysis/top-down", tags=["analysis"])
+def top_down_analysis() -> dict:
+    """Run the 4H trend -> 1H levels -> 15m confirmation framework."""
+    provider = TwelveDataProvider()
+    try:
+        h4 = provider.get_candles(interval="4h", outputsize=100)["candles"]
+        h1 = provider.get_candles(interval="1h", outputsize=100)["candles"]
+        m15 = provider.get_candles(interval="15min", outputsize=100)["candles"]
+    except MarketDataError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    result = analyse_top_down(h4, h1, m15)
+    return {"symbol": settings.market_symbol, **result}
 
 
 @app.get("/api/v1/market/candles", tags=["market"])
