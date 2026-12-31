@@ -172,6 +172,7 @@ def run_backtest(
             "take_profit": round(target, 5),
             "exit": round(exit_price, 5),
             "outcome": outcome,
+            "net_outcome": "WIN" if pnl > 0 else "LOSS" if pnl < 0 else "BREAKEVEN",
             "gross_pnl": round(gross_pnl, 2),
             "estimated_costs": round(trade_costs, 2),
             "pnl": round(pnl, 2),
