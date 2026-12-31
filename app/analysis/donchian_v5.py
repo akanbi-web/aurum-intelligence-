@@ -78,6 +78,12 @@ def _adx(candles: list[Candle], period: int = 14) -> float | None:
     return adx
 
 
+def _session_pass(signal_close_time: datetime) -> bool:
+    """Research window is half-open: 12:00 UTC inclusive, 21:00 UTC exclusive."""
+    utc_time = signal_close_time.astimezone(timezone.utc)
+    return 12 <= utc_time.hour < 21
+
+
 def _parse_time(value: str) -> datetime:
     result = datetime.fromisoformat(value.replace("Z", "+00:00"))
     if result.tzinfo is None:
@@ -122,7 +128,7 @@ def analyse_donchian(
     atr = _atr(h1, 14)
     direction = "BUY" if close > upper else "SELL" if close < lower else None
     signal_close_time = _parse_time(str(breakout["datetime"])) + timedelta(hours=1)
-    session_pass = 12 <= signal_close_time.hour <= 21
+    session_pass = _session_pass(signal_close_time)
 
     reasons = []
     if trend == "NEUTRAL":
