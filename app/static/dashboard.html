@@ -43,21 +43,25 @@ h2{font-size:14px;margin:0 0 12px;color:#e5c36f}.reason{padding:10px 0;border-bo
 const el=id=>document.getElementById(id);
 const fmt=v=>v===null||v===undefined?'—':Number(v).toFixed(2);
 async function load(){
- el('refresh').disabled=true;el('updated').textContent='Updating…';
+ el('refresh').disabled=true;el('updated').textContent='Checking completed candles…';
  try{
-  const res=await fetch('/api/v1/analysis/top-down',{cache:'no-store'});
+  const res=await fetch('/api/v1/analysis/donchian-v5',{cache:'no-store'});
   const data=await res.json();if(!res.ok)throw new Error(data.detail||'Market-data request failed');
-  const d=data.decision||'NO TRADE', risk=data.risk||{}, h4=data.four_hour||{}, h1=data.one_hour||{}, m15=data.fifteen_minute||{}, s=data.sessions||{};
+  const d=data.decision||'NO TRADE', c=data.checklist||{}, r=data.risk_template||{};
   el('decision').textContent=d;el('decision').className='decision '+(d==='BUY'?'buy':d==='SELL'?'sell':'wait');
-  el('summary').textContent=d==='NO TRADE'?'No valid setup meets all AURUM rules right now. Wait; do not force a trade.':'A setup passed the current strategy filters. Review every level and confirm the live price in TradingView before paper trading.';
-  el('entry').textContent=fmt(risk.reference_price);el('sl').textContent=fmt(risk.stop_loss);el('tp').textContent=fmt(risk.take_profit);el('rr').textContent=risk.reward_to_risk==null?'—':'1 : '+fmt(risk.reward_to_risk);
-  el('trend').textContent='4H trend: '+(h4.bias||'—')+(h4.structure?' · '+h4.structure:'');
-  el('levels').textContent='1H support: '+fmt(h1.support)+' · resistance: '+fmt(h1.resistance)+' · zone tapped: '+(h1.zone_tapped?'Yes':'No');
-  el('confirm').textContent='15m confirmation: '+(m15.confirmation||'—')+' · '+(m15.evidence||'');
-  el('session').textContent='Session: '+(s.active?'ACTIVE':'INACTIVE')+' · London '+(s.london?'open':'closed')+' · New York '+(s.new_york?'open':'closed');
-  el('reasons').innerHTML=(data.reasons&&data.reasons.length)?data.reasons.map(x=>'<div class="reason"></div>').join(''):'No blocking reasons returned.';
+  el('summary').textContent=d==='NO TRADE'?'No trade. At least one required filter is not satisfied.':'All filters passed. Wait for the next M15 candle open; this is not an instruction to enter at the current price.';
+  el('entry').textContent=d==='NO TRADE'?'—':'NEXT M15 OPEN';
+  el('sl').textContent=r.stop_distance===null||r.stop_distance===undefined?'—':fmt(r.stop_distance)+' price units';
+  el('tp').textContent=r.target_distance===null||r.target_distance===undefined?'—':fmt(r.target_distance)+' price units';
+  el('rr').textContent=r.reward_to_risk===null||r.reward_to_risk===undefined?'—':'1 : '+fmt(r.reward_to_risk);
+  const h=c.h4_trend||{}, b=c.h1_donchian_40||{}, a=c.h1_adx14||{}, t=c.h1_atr14||{};
+  el('trend').textContent='H4 EMA50/200: '+(h.value||'—')+' · '+(h.pass?'PASS':'FAIL');
+  el('levels').textContent='H1 Donchian 40: '+(b.direction||'—')+' · upper '+fmt(b.upper)+' · lower '+fmt(b.lower);
+  el('confirm').textContent='H1 ADX(14): '+fmt(a.value)+' (must be >22) · '+(a.pass?'PASS':'FAIL');
+  el('session').textContent='M30 context: '+(c.m30_context_only||'—')+' (informational only)';
+  el('reasons').innerHTML=(data.reasons||[]).map(()=>'<div class="reason"></div>').join('');
   [...el('reasons').children].forEach((node,i)=>node.textContent=data.reasons[i]);
-  el('updated').textContent='Updated '+new Date().toLocaleTimeString();
+  el('updated').textContent='Checked '+new Date(data.as_of||Date.now()).toLocaleTimeString()+' · H4 '+data.completed_candles.h4+' / H1 '+data.completed_candles.h1+' closed bars';
  }catch(e){el('decision').textContent='DATA ERROR';el('decision').className='decision error';el('summary').textContent=e.message;el('updated').textContent='Could not update';}
  finally{el('refresh').disabled=false;}
 }
