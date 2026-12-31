@@ -182,8 +182,10 @@ def run_backtest(
         })
         i = exit_index + 1
 
-    wins = sum(1 for trade in trades if trade["outcome"].startswith("WIN"))
-    losses = sum(1 for trade in trades if trade["outcome"].startswith("LOSS"))
+    # Performance win/loss classification is based on realized net P&L,
+    # not merely whether price touched the target before costs were deducted.
+    wins = sum(1 for trade in trades if trade["pnl"] > 0)
+    losses = sum(1 for trade in trades if trade["pnl"] < 0)
     winning_trades = [t["pnl"] for t in trades if t["pnl"] > 0]
     losing_trades = [t["pnl"] for t in trades if t["pnl"] < 0]
     net_wins = sum(winning_trades)
