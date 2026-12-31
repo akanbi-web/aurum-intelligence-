@@ -9,6 +9,7 @@ class Settings(BaseSettings):
     market_symbol: str = "XAU/USD"
     telegram_bot_token: str = ""
     telegram_chat_id: str = ""
+    aurum_admin_api_token: str = ""
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
