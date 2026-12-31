@@ -1,0 +1,90 @@
+name: AURUM historical XAU/USD research
+
+on:
+  workflow_dispatch:
+    inputs:
+      from_date:
+        description: "Start date (UTC, inclusive)"
+        required: true
+        default: "2024-01-01"
+        type: string
+      to_date:
+        description: "End date (UTC, exclusive)"
+        required: true
+        default: "2027-01-01"
+        type: string
+  push:
+    branches:
+      - aurum-v2-reconstruction
+    paths:
+      - ".github/workflows/historical-backtest.yml"
+      - "scripts/run_dukascopy_backtest.py"
+      - "app/backtesting/engine.py"
+      - "app/analysis/top_down.py"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aurum-historical-research
+  cancel-in-progress: false
+
+jobs:
+  historical-backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      FROM_DATE: ${{ github.event.inputs.from_date || '2024-01-01' }}
+      TO_DATE: ${{ github.event.inputs.to_date || '2027-01-01' }}
+      PYTHONPATH: .
+    steps:
+      - name: Check out reconstruction branch
+        uses: actions/checkout@v5
+        with:
+          ref: aurum-v2-reconstruction
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt
+
+      - name: Download XAU/USD M15 bid candles
+        run: npx --yes dukascopy-node@1.52.0 -i xauusd -from "$FROM_DATE" -to "$TO_DATE" -t m15 -p bid -f csv -dir data -fn xauusd_m15_bid --cache --retries 3 --rate-limit-retries 5 --batch-size 5 --batch-pause 2000
+
+      - name: Download XAU/USD M15 ask candles
+        run: npx --yes dukascopy-node@1.52.0 -i xauusd -from "$FROM_DATE" -to "$TO_DATE" -t m15 -p ask -f csv -dir data -fn xauusd_m15_ask --cache --retries 3 --rate-limit-retries 5 --batch-size 5 --batch-pause 2000
+
+      - name: Download XAU/USD H1 bid candles
+        run: npx --yes dukascopy-node@1.52.0 -i xauusd -from "$FROM_DATE" -to "$TO_DATE" -t h1 -p bid -f csv -dir data -fn xauusd_h1_bid --cache --retries 3 --rate-limit-retries 5 --batch-size 5 --batch-pause 2000
+
+      - name: Download XAU/USD H4 bid candles
+        run: npx --yes dukascopy-node@1.52.0 -i xauusd -from "$FROM_DATE" -to "$TO_DATE" -t h4 -p bid -f csv -dir data -fn xauusd_h4_bid --cache --retries 3 --rate-limit-retries 5 --batch-size 5 --batch-pause 2000
+
+      - name: Run AURUM historical backtest
+        run: |
+          python scripts/run_dukascopy_backtest.py \
+            --m15-bid data/xauusd_m15_bid.csv \
+            --m15-ask data/xauusd_m15_ask.csv \
+            --h1-bid data/xauusd_h1_bid.csv \
+            --h4-bid data/xauusd_h4_bid.csv \
+            --output reports/dukascopy-backtest-report.json
+
+      - name: Upload research report and source candles
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aurum-xauusd-historical-research
+          path: |
+            reports/dukascopy-backtest-report.json
+            data/*.csv
+          if-no-files-found: ignore
+          retention-days: 14
