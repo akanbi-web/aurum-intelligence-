@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from bisect import bisect_right
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -7,6 +8,7 @@ from app.analysis.top_down import analyse_top_down
 
 
 INTERVALS = {"15min": timedelta(minutes=15), "1h": timedelta(hours=1), "4h": timedelta(hours=4)}
+ANALYSIS_LOOKBACKS = {"4h": 500, "1h": 500, "15min": 200}
 
 
 def _time(value: str) -> datetime:
@@ -14,11 +16,6 @@ def _time(value: str) -> datetime:
     if parsed.tzinfo is None:
         parsed = parsed.replace(tzinfo=timezone.utc)
     return parsed.astimezone(timezone.utc)
-
-
-def _closed_before(candles: list[dict[str, Any]], interval: str, cutoff: datetime) -> list[dict[str, Any]]:
-    duration = INTERVALS[interval]
-    return [c for c in candles if _time(str(c["datetime"])) + duration <= cutoff]
 
 
 def run_backtest(
@@ -32,13 +29,19 @@ def run_backtest(
     slippage_price: float = 0.0,
     commission_per_unit: float = 0.0,
 ) -> dict[str, Any]:
-    """Replay closed-candle signals with next-bar-open entries and conservative intrabar exits."""
+    """Replay closed-candle signals with next-bar-open entries and conservative exits."""
     if initial_equity <= 0 or not 0 < risk_percent <= 5:
         raise ValueError("initial_equity must be positive and risk_percent must be between 0 and 5")
     if min(spread_price, slippage_price, commission_per_unit) < 0:
         raise ValueError("spread_price, slippage_price and commission_per_unit cannot be negative")
 
+    h4_ordered = sorted(h4, key=lambda c: _time(str(c["datetime"])))
+    h1_ordered = sorted(h1, key=lambda c: _time(str(c["datetime"])))
     ordered = sorted(m15, key=lambda c: _time(str(c["datetime"])))
+    h4_close_times = [_time(str(c["datetime"])) + INTERVALS["4h"] for c in h4_ordered]
+    h1_close_times = [_time(str(c["datetime"])) + INTERVALS["1h"] for c in h1_ordered]
+    m15_times = [_time(str(c["datetime"])) for c in ordered]
+
     equity = float(initial_equity)
     peak = equity
     max_drawdown = 0.0
@@ -49,23 +52,25 @@ def run_backtest(
     i = 0
 
     while i < len(ordered) - 1:
-        signal_candle = ordered[i]
-        decision_time = _time(str(signal_candle["datetime"])) + INTERVALS["15min"]
-        h4_closed = _closed_before(h4, "4h", decision_time)
-        h1_closed = _closed_before(h1, "1h", decision_time)
-        m15_closed = ordered[: i + 1]
-        if min(len(h4_closed), len(h1_closed), len(m15_closed)) < 12:
+        decision_time = m15_times[i] + INTERVALS["15min"]
+        h4_count = bisect_right(h4_close_times, decision_time)
+        h1_count = bisect_right(h1_close_times, decision_time)
+        m15_start = max(0, i + 1 - ANALYSIS_LOOKBACKS["15min"])
+        if min(h4_count, h1_count, i + 1 - m15_start) < 12:
             i += 1
             continue
 
-        analysis = analyse_top_down(h4_closed, h1_closed, m15_closed, now=decision_time)
+        h4_window = h4_ordered[max(0, h4_count - ANALYSIS_LOOKBACKS["4h"]):h4_count]
+        h1_window = h1_ordered[max(0, h1_count - ANALYSIS_LOOKBACKS["1h"]):h1_count]
+        m15_window = ordered[m15_start:i + 1]
+        analysis = analyse_top_down(h4_window, h1_window, m15_window, now=decision_time)
         direction = analysis.get("decision")
         if direction not in ("BUY", "SELL"):
             i += 1
             continue
 
-        # A signal is known only after the signal candle closes. Model entry at
-        # the following candle's open rather than filling retrospectively at close.
+        # A signal is known only after its 15m candle closes. Entry is the
+        # next candle open, never the already-observed signal candle close.
         entry_index = i + 1
         entry_bar = ordered[entry_index]
         entry = float(entry_bar["open"])
@@ -85,6 +90,9 @@ def run_backtest(
             i += 1
             continue
         if (direction == "BUY" and not stop < entry < target) or (direction == "SELL" and not target < entry < stop):
+            # If the market opens beyond a planned level, the setup is no
+            # longer valid at a sensible entry price; skip rather than invent
+            # a fill or open a position after its stop was crossed.
             skipped += 1
             i += 1
             continue
@@ -100,9 +108,6 @@ def run_backtest(
             open_price = float(bar["open"])
             high, low = float(bar["high"]), float(bar["low"])
 
-            # Gap-through exits are filled at the observed open, not the
-            # unavailable stop/target price. If both levels are crossed inside
-            # one candle, assume the stop occurred first.
             if direction == "BUY":
                 if open_price <= stop:
                     exit_price, outcome, exit_index = open_price, "LOSS_GAP", j
@@ -120,6 +125,8 @@ def run_backtest(
                     break
                 stop_hit, target_hit = high >= stop, low <= target
 
+            # Intrabar ordering is unknowable from OHLC bars; resolve ambiguity
+            # pessimistically by assuming the stop is reached first.
             if stop_hit:
                 exit_price, outcome, exit_index = stop, "LOSS", j
                 break
@@ -133,7 +140,6 @@ def run_backtest(
             continue
 
         gross_pnl = (exit_price - entry) * units if direction == "BUY" else (entry - exit_price) * units
-        # Costs are cash-denominated assumptions per abstract price unit.
         trade_costs = units * (spread_price + 2 * slippage_price + commission_per_unit)
         pnl = gross_pnl - trade_costs
         total_costs += trade_costs
@@ -144,7 +150,7 @@ def run_backtest(
         max_drawdown = max(max_drawdown, drawdown)
         trades.append({
             "direction": direction,
-            "signal_time": str(signal_candle["datetime"]),
+            "signal_time": str(ordered[i]["datetime"]),
             "entry_time": str(entry_bar["datetime"]),
             "exit_time": str(ordered[exit_index]["datetime"]),
             "entry": round(entry, 5),
@@ -162,8 +168,9 @@ def run_backtest(
 
     wins = sum(1 for trade in trades if trade["outcome"].startswith("WIN"))
     losses = sum(1 for trade in trades if trade["outcome"].startswith("LOSS"))
-    gross_profit = sum(t["pnl"] for t in trades if t["pnl"] > 0)
-    gross_loss = abs(sum(t["pnl"] for t in trades if t["pnl"] < 0))
+    net_wins = sum(t["pnl"] for t in trades if t["pnl"] > 0)
+    net_losses = abs(sum(t["pnl"] for t in trades if t["pnl"] < 0))
+    cost_inputs_all_zero = spread_price == 0 and slippage_price == 0 and commission_per_unit == 0
     return {
         "status": "completed" if trades else "insufficient_trades",
         "method": "Closed-candle replay; next-bar-open entries; gap-aware exits; conservative stop-first same-candle handling",
@@ -173,11 +180,20 @@ def run_backtest(
             "spread_price": spread_price,
             "slippage_price_per_side": slippage_price,
             "commission_per_unit_round_turn": commission_per_unit,
-            "cost_model": "Spread, two-sided slippage and commission are deducted from each closed trade using caller-supplied cash-per-abstract-unit assumptions. Calibrate these to the broker before interpreting results.",
-            "position_sizing": "Abstract price-risk units only; NOT broker lots. Use /api/v1/risk/position-size with verified broker contract specifications for a broker-specific estimate.",
+            "cost_inputs_all_zero": cost_inputs_all_zero,
+            "cost_model": "Spread, two-sided slippage and commission are deducted using caller-supplied assumptions. Zero cost inputs are optimistic and unsuitable for judging live performance.",
+            "position_sizing": "Abstract price-risk units only; NOT broker lots. Use /api/v1/risk/position-size with verified broker specifications for a broker-specific estimate.",
             "entry_model": "Signal is evaluated after a 15m candle closes; entry is the next 15m candle open.",
-            "gap_model": "Stops/targets crossed by the next candle open are filled at that open; same-candle stop and target touches resolve stop-first.",
+            "gap_model": "Stops/targets crossed by a later candle open are filled at that observed open. If the entry candle itself opens beyond a planned stop/target, the setup is skipped.",
+            "analysis_lookbacks": ANALYSIS_LOOKBACKS,
             "open_trades_at_end": "Excluded from closed-trade statistics",
+        },
+        "history": {
+            "m15_bars": len(ordered),
+            "h1_bars": len(h1_ordered),
+            "h4_bars": len(h4_ordered),
+            "m15_oldest": ordered[0]["datetime"] if ordered else None,
+            "m15_newest": ordered[-1]["datetime"] if ordered else None,
         },
         "summary": {
             "candles_replayed": len(ordered),
@@ -190,11 +206,11 @@ def run_backtest(
             "net_pnl": round(equity - initial_equity, 2),
             "ending_equity": round(equity, 2),
             "return_percent": round((equity / initial_equity - 1) * 100, 2),
-            "profit_factor": round(gross_profit / gross_loss, 2) if gross_loss else None,
+            "profit_factor_after_costs": round(net_wins / net_losses, 2) if net_losses else None,
             "max_drawdown_percent": round(max_drawdown, 2),
             "skipped_unresolved_trades": skipped,
         },
         "trades": trades[-100:],
         "trade_list_truncated": len(trades) > 100,
-        "warning": "Research only. No backtest guarantees future profitability. Position units are abstract, not broker lots. Results depend on cost assumptions and do not model variable spreads, market impact, financing, all gap/slippage effects, broker contract specifications or all data-quality effects.",
+        "warning": "Research only. No backtest guarantees future profitability. Results depend on supplied costs and broker specifications. Variable spreads, market impact, financing, latency, partial fills, and full execution effects are not modelled. Zero cost assumptions materially overstate results.",
     }
