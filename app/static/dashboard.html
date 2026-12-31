@@ -37,7 +37,7 @@ h2{font-size:14px;margin:0 0 12px;color:#e5c36f}.reason{padding:10px 0;border-bo
 <section class="panel"><h2>Why AURUM decided this</h2><div id="reasons" class="muted">Analysis reasons will appear here.</div></section>
 </div>
 <section class="panel"><h2>How to use the signal</h2><div class="muted">Only consider a BUY or SELL when AURUM displays that decision and all price levels are present. Enter the same levels in TradingView Paper Trading. If it says NO TRADE, stay out and wait for the next analysis. Do not treat a missing level as zero or guess an entry.</div><div class="links"><a href="/journal">Open paper-trade journal →</a><a href="/docs">API details →</a></div></section>
-<div class="footer">Research tool only. Signals are not guaranteed and may be wrong. Data can be delayed; confirm the current price and candle status in TradingView before any paper entry. No orders are placed by AURUM. Auto-refreshes every 60 seconds.</div>
+<div class="footer">Research tool only. Signals are not guaranteed and may be wrong. Data can be delayed; confirm the current price and candle status in TradingView before any paper entry. No orders are placed by AURUM. Auto-refreshes every 5 minutes.</div>
 </main>
 <script>
 const el=id=>document.getElementById(id);
@@ -47,9 +47,9 @@ async function load(){
  try{
   const res=await fetch('/api/v1/analysis/top-down',{cache:'no-store'});
   const data=await res.json();if(!res.ok)throw new Error(data.detail||'Market-data request failed');
-  const d=data.decision||'NO TRADE', risk=data.risk||{}, h4=data.four_hour||{}, h1=data.one_hour||{}, m15=data.fifteen_minute||{}, s=data.sessions||{};
+  const d=data.decision||'NO TRADE', risk=data.risk||{}, h4=data.four_hour||{}, h1=data.one_hour||{}, m15=data.fifteen_minute||{}, s=data.sessions||{}, dq=data.data_quality||{};
   el('decision').textContent=d;el('decision').className='decision '+(d==='BUY'?'buy':d==='SELL'?'sell':'wait');
-  el('summary').textContent=d==='NO TRADE'?'No valid setup meets all AURUM rules right now. Wait; do not force a trade.':'A setup passed the current strategy filters. Review every level and confirm the live price in TradingView before paper trading.';
+  el('summary').textContent=d==='NO TRADE'?(dq.status&&dq.status!=='fresh'?(data.reasons||['Market data is not ready.']).join(' '):'No valid setup meets all AURUM rules right now. Wait; do not force a trade.'):'A setup passed the current strategy filters. Review every level and confirm the live price in TradingView before paper trading.';
   el('entry').textContent=fmt(risk.reference_price);el('sl').textContent=fmt(risk.stop_loss);el('tp').textContent=fmt(risk.take_profit);el('rr').textContent=risk.reward_to_risk==null?'—':'1 : '+fmt(risk.reward_to_risk);
   el('trend').textContent='4H trend: '+(h4.bias||'—')+(h4.structure?' · '+h4.structure:'');
   el('levels').textContent='1H support: '+fmt(h1.support)+' · resistance: '+fmt(h1.resistance)+' · zone tapped: '+(h1.zone_tapped?'Yes':'No');
@@ -57,9 +57,9 @@ async function load(){
   el('session').textContent='Session: '+(s.active?'ACTIVE':'INACTIVE')+' · London '+(s.london?'open':'closed')+' · New York '+(s.new_york?'open':'closed');
   el('reasons').innerHTML=(data.reasons&&data.reasons.length)?data.reasons.map(x=>'<div class="reason"></div>').join(''):'No blocking reasons returned.';
   [...el('reasons').children].forEach((node,i)=>node.textContent=data.reasons[i]);
-  el('updated').textContent='Updated '+new Date().toLocaleTimeString();
+  el('updated').textContent='Updated '+new Date().toLocaleTimeString()+' · data '+(dq.status||'unverified')+(dq.age_minutes!==undefined?' · '+dq.age_minutes+'m old':'');
  }catch(e){el('decision').textContent='DATA ERROR';el('decision').className='decision error';el('summary').textContent=e.message;el('updated').textContent='Could not update';}
  finally{el('refresh').disabled=false;}
 }
-el('refresh').addEventListener('click',load);load();setInterval(load,60000);
+el('refresh').addEventListener('click',load);load();setInterval(load,300000);
 </script></body></html>
