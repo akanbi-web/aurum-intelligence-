@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta, timezone
 
-from app.analysis.donchian_v5 import _adx, _ema, _atr, analyse_donchian, apply_next_m15_entry, closed_candles
+from app.analysis.donchian_v5 import _adx, _ema, _atr, _session_pass, analyse_donchian, apply_next_m15_entry, closed_candles
 
 
 def _bars(count, start, minutes, base=100.0):
@@ -78,3 +78,12 @@ def test_next_m15_open_refuses_late_entry():
     result = apply_next_m15_entry(result, h1, m15, m15_start + timedelta(seconds=90))
     assert result["decision"] == "NO TRADE"
     assert result["status"] == "ENTRY_WINDOW_MISSED"
+
+
+def test_session_window_is_1200_inclusive_and_2100_exclusive():
+    from datetime import datetime, timezone
+
+    assert _session_pass(datetime(2026, 12, 31, 12, 0, tzinfo=timezone.utc))
+    assert _session_pass(datetime(2026, 12, 31, 20, 59, tzinfo=timezone.utc))
+    assert not _session_pass(datetime(2026, 12, 31, 21, 0, tzinfo=timezone.utc))
+    assert not _session_pass(datetime(2026, 12, 31, 11, 59, tzinfo=timezone.utc))
