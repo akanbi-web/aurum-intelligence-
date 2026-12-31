@@ -98,6 +98,7 @@ def test_win_rate_uses_net_profit_after_costs_not_target_touch(monkeypatch):
     result = engine.run_backtest(h4, h1, m15, spread_price=3.0)
 
     assert result["trades"][0]["outcome"] == "WIN"
+    assert result["trades"][0]["net_outcome"] == "LOSS"
     assert result["trades"][0]["pnl"] == -100.0
     assert result["summary"]["wins"] == 0
     assert result["summary"]["losses"] == 1
