@@ -7,7 +7,7 @@ from fastapi.responses import HTMLResponse
 
 from app.config import settings
 from app.analysis.top_down import analyse_top_down
-from app.analysis.donchian_v5 import analyse_donchian, closed_candles
+from app.analysis.donchian_v5 import analyse_donchian, apply_next_m15_entry, closed_candles
 from app.backtesting.engine import run_backtest
 from app.providers.twelvedata import MarketDataError, TwelveDataProvider
 from app.notifications.telegram import (
@@ -97,6 +97,7 @@ def donchian_v5_analysis() -> dict:
     m15 = closed_candles(m15_raw, timedelta(minutes=15), now)
     m30 = closed_candles(m30_raw, timedelta(minutes=30), now)
     result = analyse_donchian(h4, h1, m15, m30)
+    result = apply_next_m15_entry(result, h1, m15_raw, now)
     return {
         "symbol": settings.market_symbol,
         "provider": "Twelve Data",
