@@ -176,13 +176,14 @@ def historical_backtest(
     spread_price: float = Query(default=0.0, ge=0),
     slippage_price: float = Query(default=0.0, ge=0),
     commission_per_unit: float = Query(default=0.0, ge=0),
+    history_bars: int = Query(default=5000, ge=500, le=5000),
 ) -> dict:
-    """Replay the top-down strategy on available historical candles."""
+    """Replay the top-down strategy on the largest supported historical candle window."""
     provider = TwelveDataProvider()
     try:
-        h4 = provider.get_candles(interval="4h", outputsize=500)["candles"]
-        h1 = provider.get_candles(interval="1h", outputsize=500)["candles"]
-        m15 = provider.get_candles(interval="15min", outputsize=500)["candles"]
+        h4 = provider.get_candles(interval="4h", outputsize=history_bars)["candles"]
+        h1 = provider.get_candles(interval="1h", outputsize=history_bars)["candles"]
+        m15 = provider.get_candles(interval="15min", outputsize=history_bars)["candles"]
     except MarketDataError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
     try:
@@ -195,8 +196,8 @@ def historical_backtest(
             commission_per_unit=commission_per_unit,
         )
         result["data_limitations"] = (
-            "Twelve Data request is capped at 500 candles per timeframe. "
-            "This short overlapping sample is not multi-regime or walk-forward validation."
+            "Requested up to 5000 candles per timeframe; the provider may return fewer based on plan entitlements. "
+            "Even a full 5000-bar 15m window is only about 52 days and is not multi-regime or walk-forward validation."
         )
         return {"symbol": settings.market_symbol, **result}
     except ValueError as exc:
