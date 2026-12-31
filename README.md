@@ -8,7 +8,7 @@ A research-first Python API for XAU/USD analysis. It is not an automated executi
 - Twelve Data candle adapter with UTC normalization and OHLC/timestamp validation.
 - Live analysis excludes unfinished candles and fails closed on insufficient or stale data.
 - Top-down 4H structure, 1H levels and 15m confirmation research rules.
-- Backtest uses closed candles, next-15m-bar-open entries, conservative stop-first handling when stop and target are both touched, gap-through exit prices, and reports after-cost expectancy, R-multiples, average wins/losses and consecutive win/loss streaks.
+- Backtest uses closed candles, next-15m-bar-open entries, conservative stop-first handling when stop and target are both touched, gap-through exit prices, and reports net-of-cost win rate, expectancy, R-multiples, average wins/losses and consecutive win/loss streaks. Target-touch outcome and net trade outcome are reported separately.
 - Broker-specification-aware XAU/USD CFD position-size estimate at `/api/v1/risk/position-size`.
 - Telegram connection test only; protected by a dedicated admin token; no automatic signal lifecycle or order execution.
 
