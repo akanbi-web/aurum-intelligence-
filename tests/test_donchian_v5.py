@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta, timezone
 
-from app.analysis.donchian_v5 import _adx, _ema, _atr, analyse_donchian, closed_candles
+from app.analysis.donchian_v5 import _adx, _ema, _atr, analyse_donchian, apply_next_m15_entry, closed_candles
 
 
 def _bars(count, start, minutes, base=100.0):
@@ -44,3 +44,37 @@ def test_donchian_refuses_insufficient_history():
     result = analyse_donchian(h4, h1, m15)
     assert result["decision"] == "NO TRADE"
     assert result["status"] == "INSUFFICIENT_DATA"
+
+
+
+def test_next_m15_open_sets_exact_entry_stop_and_target():
+    h1_start = datetime(2026, 12, 31, 11, 0, tzinfo=timezone.utc)
+    h1 = [{"datetime": h1_start.isoformat()}]
+    m15_start = h1_start + timedelta(hours=1)
+    m15 = [{
+        "datetime": m15_start.isoformat(),
+        "open": 2500.0,
+        "high": 2501.0,
+        "low": 2499.0,
+        "close": 2500.5,
+    }]
+    result = {
+        "decision": "BUY",
+        "risk_template": {"stop_distance": 6.0, "target_distance": 24.0},
+    }
+    result = apply_next_m15_entry(result, h1, m15, m15_start + timedelta(seconds=20))
+    assert result["decision"] == "BUY"
+    assert result["risk_template"]["entry"] == 2500.0
+    assert result["risk_template"]["stop_loss"] == 2494.0
+    assert result["risk_template"]["take_profit"] == 2524.0
+
+
+def test_next_m15_open_refuses_late_entry():
+    h1_start = datetime(2026, 12, 31, 11, 0, tzinfo=timezone.utc)
+    h1 = [{"datetime": h1_start.isoformat()}]
+    m15_start = h1_start + timedelta(hours=1)
+    m15 = [{"datetime": m15_start.isoformat(), "open": 2500.0}]
+    result = {"decision": "SELL", "risk_template": {"stop_distance": 6.0, "target_distance": 24.0}}
+    result = apply_next_m15_entry(result, h1, m15, m15_start + timedelta(seconds=90))
+    assert result["decision"] == "NO TRADE"
+    assert result["status"] == "ENTRY_WINDOW_MISSED"
