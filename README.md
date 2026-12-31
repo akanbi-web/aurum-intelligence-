@@ -47,3 +47,16 @@ pytest -q
 ## Safety
 
 Research and paper testing only. No broker orders are placed. No strategy or sizing output should be treated as a guarantee or as a live-trading instruction.
+## TradingView paper-signal workflow
+
+A non-executing Pine Script indicator is available at `tradingview/AURUM_XAUUSD_Paper_Signals.pine`.
+
+- Add the script to TradingView Pine Editor and save it as an indicator.
+- Use an XAUUSD chart on the 15-minute timeframe. Use the same TradingView data feed consistently during evaluation.
+- The script reads the previous completed 4H and 1H EMA values, then checks a 15m pullback/reclaim, RSI momentum and London/New York session filter. Alerts fire only on a confirmed 15m candle close.
+- The signal reference entry is the signal candle close. Stop distance is 1.5 ATR by default; target is 2R by default. These are research parameters, not calibrated or proven settings.
+- Create a TradingView alert using **Any alert() function call** to receive the JSON message with side, entry, stop and target. TradingView alert delivery and plan limits are controlled by TradingView.
+- Place any paper order manually in TradingView Paper Trading. AURUM does not connect to, control or execute TradingView paper orders.
+- Record every signal, including NO TRADE periods, missed alerts, spread/slippage assumptions and the actual paper fill. Do not edit settings midway through an evaluation sample without recording a new version.
+
+The Pine indicator is a separate chart-side research implementation, not a verified port of the FastAPI strategy. Its alerts are not a recommendation to trade. Pine compilation, alert delivery and performance must be verified in TradingView before use. No win rate, expectancy or profitability claim is made. The signal's fixed ATR/risk-reward parameters are hypotheses to test, not optimized results.
