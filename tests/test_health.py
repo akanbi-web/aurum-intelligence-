@@ -41,7 +41,7 @@ def test_provider_normalizes_candles(monkeypatch) -> None:
     monkeypatch.setattr("app.providers.twelvedata.httpx.get", lambda *args, **kwargs: FakeResponse())
     result = TwelveDataProvider().get_candles()
     assert result["count"] == 2
-    assert result["candles"][0]["datetime"] == "2026-12-30 02:00:00"
+    assert result["candles"][0]["datetime"] == "2026-12-30T02:00:00+00:00"
     assert result["candles"][0]["close"] == 2.0
 
 
@@ -58,5 +58,27 @@ def test_provider_rejects_provider_error(monkeypatch) -> None:
     try:
         TwelveDataProvider().get_candles()
         assert False, "Expected MarketDataError"
+    except MarketDataError:
+        pass
+
+
+
+def test_provider_rejects_invalid_ohlc(monkeypatch):
+    class FakeResponse:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {
+                "values": [
+                    {"datetime": "2026-12-30 02:05:00", "open": "2", "high": "1", "low": "0.5", "close": "3"}
+                ]
+            }
+
+    monkeypatch.setattr("app.providers.twelvedata.settings.twelve_data_api_key", "test-key")
+    monkeypatch.setattr("app.providers.twelvedata.httpx.get", lambda *args, **kwargs: FakeResponse())
+    try:
+        TwelveDataProvider().get_candles()
+        assert False, "Expected MarketDataError for invalid OHLC"
     except MarketDataError:
         pass
