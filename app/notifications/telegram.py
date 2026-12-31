@@ -32,9 +32,11 @@ def send_telegram_message(message: str) -> None:
         )
         response.raise_for_status()
         payload = response.json()
-        if not payload.get("ok"):
+        if not isinstance(payload, dict) or payload.get("ok") is not True:
             raise TelegramNotificationError("Telegram rejected the message.")
     except httpx.HTTPError as exc:
         raise TelegramNotificationError(
             "Could not reach Telegram. Check the bot token, chat ID and network."
         ) from exc
+    except ValueError as exc:
+        raise TelegramNotificationError("Telegram returned an unreadable response.") from exc
