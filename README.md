@@ -36,6 +36,12 @@ Set `AURUM_ADMIN_API_TOKEN` as a secret environment variable in Render before ca
 
 The backtest requests up to 5000 candles per timeframe (the provider may return fewer depending on account entitlements). A full 5000-bar 15-minute series spans only about 52 days. That is still not enough to establish edge, robustness, profitability or performance across multiple market regimes. Costs are caller-supplied estimates; variable spreads, market impact, financing, latency, partial fills and full broker execution are not modelled. A longer, clean historical dataset and out-of-sample/walk-forward tests are required before conclusions can be drawn.
 
+## Multi-year historical research workflow
+
+The GitHub Actions workflow **AURUM historical XAU/USD research** downloads XAU/USD M15 bid and ask candles plus H1/H4 bid candles from the public Dukascopy feed using `dukascopy-node`, then runs the Python backtest. The default range is 2024-01-01 through 2027-01-01 (end date exclusive; future data is clamped by the downloader). It excludes unfinished current candles and estimates a constant spread from the median of matched M15 ask/bid closes.
+
+The workflow publishes a short-lived artifact containing the JSON report and source CSV files. This is a reproducible reference-data test, not an Exness or TradingView feed test. It does not model time-varying spread, calibrated slippage, commission, financing, latency or broker execution. The downloader is an independent open-source client for Dukascopy's public feed and is not affiliated with or endorsed by Dukascopy. Historical performance is not a guarantee of future results.
+
 ## Run and test
 
 ```bash
