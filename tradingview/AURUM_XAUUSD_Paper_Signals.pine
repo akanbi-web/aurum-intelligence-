@@ -1,0 +1,93 @@
+//@version=6
+indicator("AURUM XAU/USD — Paper Signal Engine", overlay=true, max_labels_count=200)
+
+// AURUM research indicator. Designed for XAUUSD on a 15-minute chart.
+// It does not place orders, size broker lots, or guarantee performance.
+// Higher-timeframe values are taken from the last fully closed candle.
+
+groupTrend = "Trend filters"
+emaFast4hLen = input.int(50, "4H fast EMA", minval=2, group=groupTrend)
+emaSlow4hLen = input.int(200, "4H slow EMA", minval=2, group=groupTrend)
+emaFast1hLen = input.int(20, "1H fast EMA", minval=2, group=groupTrend)
+emaSlow1hLen = input.int(50, "1H slow EMA", minval=2, group=groupTrend)
+
+groupSetup = "15-minute setup"
+entryEmaLen = input.int(20, "15m pullback EMA", minval=2, group=groupSetup)
+rsiLen = input.int(14, "RSI length", minval=2, group=groupSetup)
+atrLen = input.int(14, "ATR length", minval=2, group=groupSetup)
+rsiLongMin = input.float(52.0, "Minimum RSI for BUY", minval=50, maxval=80, group=groupSetup)
+rsiShortMax = input.float(48.0, "Maximum RSI for SELL", minval=20, maxval=50, group=groupSetup)
+stopAtrMultiple = input.float(1.5, "Stop distance (ATR multiple)", minval=0.5, step=0.1, group=groupSetup)
+rewardRisk = input.float(2.0, "Target reward/risk", minval=1.0, step=0.25, group=groupSetup)
+
+groupSession = "Session filter"
+useSession = input.bool(true, "Only London / New York sessions", group=groupSession)
+londonSession = input.session("0800-1700", "London local time", group=groupSession)
+newYorkSession = input.session("0800-1700", "New York local time", group=groupSession)
+
+is15m = timeframe.isminutes and timeframe.multiplier == 15
+inLondon = not na(time(timeframe.period, londonSession, "Europe/London"))
+inNewYork = not na(time(timeframe.period, newYorkSession, "America/New_York"))
+sessionOK = not useSession or inLondon or inNewYork
+
+[ema4hFast, ema4hSlow] = request.security(syminfo.tickerid, "240", [ta.ema(close, emaFast4hLen)[1], ta.ema(close, emaSlow4hLen)[1]], lookahead=barmerge.lookahead_on)
+[ema1hFast, ema1hSlow] = request.security(syminfo.tickerid, "60", [ta.ema(close, emaFast1hLen)[1], ta.ema(close, emaSlow1hLen)[1]], lookahead=barmerge.lookahead_on)
+
+trendLong = ema4hFast > ema4hSlow and ema1hFast > ema1hSlow
+trendShort = ema4hFast < ema4hSlow and ema1hFast < ema1hSlow
+
+ema15 = ta.ema(close, entryEmaLen)
+rsi15 = ta.rsi(close, rsiLen)
+atr15 = ta.atr(atrLen)
+
+// Require a pullback through the 15m EMA and a close back across it.
+// Signals only fire after the 15m candle is complete.
+longSetup = low <= ema15 and ta.crossover(close, ema15) and close > open and rsi15 >= rsiLongMin
+shortSetup = high >= ema15 and ta.crossunder(close, ema15) and close < open and rsi15 <= rsiShortMax
+
+buySignal = is15m and barstate.isconfirmed and sessionOK and trendLong and longSetup and not na(atr15)
+sellSignal = is15m and barstate.isconfirmed and sessionOK and trendShort and shortSetup and not na(atr15)
+
+var float lastEntry = na
+var float lastStop = na
+var float lastTarget = na
+var string lastSide = "WAIT"
+
+if buySignal
+    lastEntry := close
+    lastStop := close - atr15 * stopAtrMultiple
+    lastTarget := close + (close - lastStop) * rewardRisk
+    lastSide := "BUY"
+    label.new(bar_index, low, "AURUM BUY\nEntry: " + str.tostring(lastEntry, format.mintick) + "\nSL: " + str.tostring(lastStop, format.mintick) + "\nTP: " + str.tostring(lastTarget, format.mintick), style=label.style_label_up, color=color.new(color.green, 0), textcolor=color.white)
+    alert("{\"system\":\"AURUM\",\"symbol\":\"" + syminfo.ticker + "\",\"side\":\"BUY\",\"timeframe\":\"15m\",\"entry\":" + str.tostring(lastEntry, format.mintick) + ",\"stop\":" + str.tostring(lastStop, format.mintick) + ",\"target\":" + str.tostring(lastTarget, format.mintick) + ",\"reward_risk\":" + str.tostring(rewardRisk) + "}", alert.freq_once_per_bar_close)
+
+if sellSignal
+    lastEntry := close
+    lastStop := close + atr15 * stopAtrMultiple
+    lastTarget := close - (lastStop - close) * rewardRisk
+    lastSide := "SELL"
+    label.new(bar_index, high, "AURUM SELL\nEntry: " + str.tostring(lastEntry, format.mintick) + "\nSL: " + str.tostring(lastStop, format.mintick) + "\nTP: " + str.tostring(lastTarget, format.mintick), style=label.style_label_down, color=color.new(color.red, 0), textcolor=color.white)
+    alert("{\"system\":\"AURUM\",\"symbol\":\"" + syminfo.ticker + "\",\"side\":\"SELL\",\"timeframe\":\"15m\",\"entry\":" + str.tostring(lastEntry, format.mintick) + ",\"stop\":" + str.tostring(lastStop, format.mintick) + ",\"target\":" + str.tostring(lastTarget, format.mintick) + ",\"reward_risk\":" + str.tostring(rewardRisk) + "}", alert.freq_once_per_bar_close)
+
+plot(ema15, "15m pullback EMA", color=color.orange)
+plot(lastSide == "BUY" or lastSide == "SELL" ? lastStop : na, "Last signal stop", color=color.red, style=plot.style_linebr)
+plot(lastSide == "BUY" or lastSide == "SELL" ? lastTarget : na, "Last signal target", color=color.lime, style=plot.style_linebr)
+
+plotshape(buySignal, title="AURUM BUY", style=shape.triangleup, location=location.belowbar, color=color.green, size=size.small, text="BUY")
+plotshape(sellSignal, title="AURUM SELL", style=shape.triangledown, location=location.abovebar, color=color.red, size=size.small, text="SELL")
+
+alertcondition(buySignal, title="AURUM BUY signal", message="AURUM BUY on {{ticker}} 15m. Review the chart for entry, stop and target.")
+alertcondition(sellSignal, title="AURUM SELL signal", message="AURUM SELL on {{ticker}} 15m. Review the chart for entry, stop and target.")
+
+var table status = table.new(position.top_right, 2, 5, border_width=1)
+if barstate.islast
+    table.cell(status, 0, 0, "AURUM", text_color=color.white, bgcolor=color.rgb(25, 35, 55))
+    table.cell(status, 1, 0, is15m ? "15m chart OK" : "USE 15m", text_color=color.white, bgcolor=is15m ? color.green : color.red)
+    table.cell(status, 0, 1, "4H trend")
+    table.cell(status, 1, 1, trendLong ? "BULLISH" : trendShort ? "BEARISH" : "MIXED")
+    table.cell(status, 0, 2, "1H trend")
+    table.cell(status, 1, 2, ema1hFast > ema1hSlow ? "BULLISH" : ema1hFast < ema1hSlow ? "BEARISH" : "MIXED")
+    table.cell(status, 0, 3, "Session")
+    table.cell(status, 1, 3, sessionOK ? "ALLOWED" : "FILTERED")
+    table.cell(status, 0, 4, "Last signal")
+    table.cell(status, 1, 4, lastSide)
