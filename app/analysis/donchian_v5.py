@@ -121,6 +121,8 @@ def analyse_donchian(
     adx = _adx(h1, 14)
     atr = _atr(h1, 14)
     direction = "BUY" if close > upper else "SELL" if close < lower else None
+    signal_close_time = _parse_time(str(breakout["datetime"])) + timedelta(hours=1)
+    session_pass = 12 <= signal_close_time.hour <= 21
 
     reasons = []
     if trend == "NEUTRAL":
@@ -133,12 +135,15 @@ def analyse_donchian(
         reasons.append("H1 breakout direction conflicts with the H4 trend filter.")
     if atr is None or atr <= 0:
         reasons.append("H1 ATR(14) is unavailable.")
+    if not session_pass:
+        reasons.append("H1 breakout closed outside the tested 12:00–21:00 UTC signal window.")
 
     valid = (
         direction is not None
         and ((direction == "BUY" and bullish) or (direction == "SELL" and bearish))
         and adx is not None and adx > 22
         and atr is not None and atr > 0
+        and session_pass
     )
 
     # M30 is deliberately context-only until a separate ablation test proves
@@ -159,6 +164,7 @@ def analyse_donchian(
             "h1_donchian_40": {"direction": direction or "NO_BREAKOUT", "upper": upper, "lower": lower, "pass": direction is not None},
             "h1_adx14": {"value": round(adx, 3) if adx is not None else None, "threshold": 22, "pass": adx is not None and adx > 22},
             "h1_atr14": {"value": round(atr, 5) if atr is not None else None, "pass": atr is not None and atr > 0},
+            "signal_session_utc": {"close_time": signal_close_time.isoformat(), "window": "12:00–21:00 UTC", "pass": session_pass},
             "m30_context_only": m30_context,
         },
         "risk_template": {
