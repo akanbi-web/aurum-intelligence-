@@ -26,6 +26,7 @@ class TwelveDataProvider:
             "outputsize": outputsize,
             "apikey": settings.twelve_data_api_key,
             "format": "JSON",
+            "timezone": "UTC",
         }
 
         try:

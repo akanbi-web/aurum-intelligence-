@@ -1,14 +1,16 @@
 from pathlib import Path
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from time import monotonic
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Header
 from fastapi.responses import HTMLResponse
 
 from app.config import settings
 from app.analysis.top_down import analyse_top_down
+from app.analysis.donchian_v5 import analyse_donchian, apply_next_m15_entry, closed_candles
 from app.backtesting.engine import run_backtest
 from app.providers.twelvedata import MarketDataError, TwelveDataProvider
+from app.notifications.signal_dispatch import evaluate_and_send_signal
 from app.notifications.telegram import (
     TelegramNotificationError,
     send_telegram_message,
@@ -76,6 +78,34 @@ def top_down_analysis() -> dict:
     result = analyse_top_down(h4, h1, m15)
     return {"symbol": settings.market_symbol, **result}
 
+
+
+@app.get("/api/v1/analysis/donchian-v5", tags=["analysis"])
+def donchian_v5_analysis() -> dict:
+    """Evaluate the official H4/H1 Donchian rules using completed candles only."""
+    provider = TwelveDataProvider()
+    now = datetime.now(timezone.utc)
+    try:
+        h4_raw = provider.get_candles(interval="4h", outputsize=300)["candles"]
+        h1_raw = provider.get_candles(interval="1h", outputsize=100)["candles"]
+        m15_raw = provider.get_candles(interval="15min", outputsize=20)["candles"]
+        m30_raw = provider.get_candles(interval="30min", outputsize=10)["candles"]
+    except MarketDataError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    h4 = closed_candles(h4_raw, timedelta(hours=4), now)
+    h1 = closed_candles(h1_raw, timedelta(hours=1), now)
+    m15 = closed_candles(m15_raw, timedelta(minutes=15), now)
+    m30 = closed_candles(m30_raw, timedelta(minutes=30), now)
+    result = analyse_donchian(h4, h1, m15, m30)
+    result = apply_next_m15_entry(result, h1, m15_raw, now)
+    return {
+        "symbol": settings.market_symbol,
+        "provider": "Twelve Data",
+        "as_of": now.isoformat(),
+        "completed_candles": {"h4": len(h4), "h1": len(h1), "m30": len(m30), "m15": len(m15)},
+        **result,
+    }
 
 @app.get("/api/v1/backtest", tags=["backtesting"])
 def historical_backtest(
@@ -175,3 +205,21 @@ def telegram_test_message() -> dict[str, str]:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
     _telegram_last_test_at = now
     return {"status": "sent", "message": "AURUM test message sent to Telegram."}
+
+
+@app.post("/api/v1/telegram/signal-check", tags=["notifications"])
+def telegram_signal_check(x_aurum_scheduler_token: str | None = Header(default=None)) -> dict:
+    """Evaluate one live setup and deliver a Telegram paper signal if confirmed."""
+    import hmac
+
+    expected = settings.aurum_scheduler_token
+    if not expected:
+        raise HTTPException(status_code=503, detail="Scheduled signal delivery is not enabled.")
+    if not x_aurum_scheduler_token or not hmac.compare_digest(x_aurum_scheduler_token, expected):
+        raise HTTPException(status_code=401, detail="Unauthorized scheduler request.")
+    try:
+        return evaluate_and_send_signal()
+    except MarketDataError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except TelegramNotificationError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
