@@ -34,7 +34,7 @@ Set `AURUM_ADMIN_API_TOKEN` as a secret environment variable in Render before ca
 
 ## Backtesting limitations
 
-The current Twelve Data request is capped at 500 candles per timeframe. The common overlapping sample is therefore only about five days on 15-minute bars. That is not enough to establish edge, robustness, profitability or performance across market regimes. Costs are caller-supplied estimates; variable spreads, market impact, financing, latency, partial fills and full broker execution are not modelled. A longer, clean historical dataset and out-of-sample/walk-forward tests are required before conclusions can be drawn.
+The backtest requests up to 5000 candles per timeframe (the provider may return fewer depending on account entitlements). A full 5000-bar 15-minute series spans only about 52 days. That is still not enough to establish edge, robustness, profitability or performance across multiple market regimes. Costs are caller-supplied estimates; variable spreads, market impact, financing, latency, partial fills and full broker execution are not modelled. A longer, clean historical dataset and out-of-sample/walk-forward tests are required before conclusions can be drawn.
 
 ## Run and test
 
