@@ -1,42 +1,45 @@
 # AURUM Intelligence
 
-A research-first Python API foundation for foreign-exchange market analysis, starting with XAU/USD (gold).
+A research-first Python API for XAU/USD analysis. It is not an automated execution system and does not make profitability claims.
 
 ## Current capabilities
 
-- FastAPI service with health and market-status endpoints.
-- Twelve Data candle-data adapter for XAU/USD.
-- Candle endpoint: `GET /api/v1/market/candles?interval=5min&outputsize=100`.
-- Supported intervals: 1min, 5min, 15min, 30min, 1h, 4h, 1day.
-- Provider credentials are read from the `TWELVE_DATA_API_KEY` environment variable.
-- No live feed is claimed until an authenticated candle request succeeds.
-- No trading signals or profitability claims are generated.
+- FastAPI health, market status, candle, analysis and backtest endpoints.
+- Twelve Data candle adapter with UTC normalization and OHLC/timestamp validation.
+- Live analysis excludes unfinished candles and fails closed on insufficient or stale data.
+- Top-down 4H structure, 1H levels and 15m confirmation research rules.
+- Backtest uses closed candles, next-15m-bar-open entries, conservative stop-first handling when stop and target are both touched, and gap-through exit prices.
+- Broker-specification-aware XAU/USD CFD position-size estimate at `/api/v1/risk/position-size`.
+- Telegram connection test only; no automatic signal lifecycle or order execution.
 
-## Configure the data feed
+## Data feed
 
-1. Create a Twelve Data account and obtain an API key.
-2. In Render, open the AURUM service, then Environment.
-3. Add `TWELVE_DATA_API_KEY` with your key as its value.
-4. Save changes and allow Render to deploy.
-5. Check `/api/v1/market/status`, then request `/api/v1/market/candles`.
+Set `TWELVE_DATA_API_KEY` in the Render service environment. A configured key is not proof of a working feed: verify by requesting `/api/v1/market/candles`. Account entitlement, symbol availability, history depth and data delays depend on the Twelve Data plan.
 
-The free Basic plan currently advertises 8 API credits per minute and 800 per day. Gold/XAU access and the exact symbol entitlement must be confirmed by a successful request on the account. Basic data is for personal/internal use, not commercial redistribution.
+## Position sizing
 
-## Run locally
+The sizing endpoint requires account equity, entry, stop and the broker's verified ounces-per-lot contract size. It also accepts lot step, minimum/maximum lot and a USD-to-account-currency conversion rate. It rounds down to the lot step and refuses to round up to a broker minimum if that would exceed the risk budget.
 
-```bash
-python -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-uvicorn app.main:app --reload
+Example (illustrative only; do not assume your broker uses this contract):
+
+```
+GET /api/v1/risk/position-size?equity=10000&risk_percent=0.5&entry_price=2400&stop_price=2390&contract_size_oz=100&quote_to_account_rate=1&lot_step=0.01&min_lot=0.01&max_lot=100
 ```
 
-## Test
+The endpoint marks broker specifications as unverified. Confirm the exact XAUUSD symbol contract, tick value, lot rules, account currency and conversion with your broker before relying on any output.
+
+## Backtesting limitations
+
+The current Twelve Data request is capped at 500 candles per timeframe. The common overlapping sample is therefore only about five days on 15-minute bars. That is not enough to establish edge, robustness, profitability or performance across market regimes. Costs are caller-supplied estimates; variable spreads, market impact, financing, latency, partial fills and full broker execution are not modelled. A longer, clean historical dataset and out-of-sample/walk-forward tests are required before conclusions can be drawn.
+
+## Run and test
 
 ```bash
-pytest
+pip install -r requirements.txt
+uvicorn app.main:app --reload
+pytest -q
 ```
 
 ## Safety
 
-This project is an analysis foundation, not an automated trading bot. Validate feed quality, timestamps, spreads, strategy performance, out-of-sample results, and risk controls before considering any live trading.
+Research and paper testing only. No broker orders are placed. No strategy or sizing output should be treated as a guarantee or as a live-trading instruction.
