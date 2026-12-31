@@ -120,3 +120,16 @@ def test_position_size_endpoint_rejects_invalid_broker_constraints():
         },
     )
     assert response.status_code == 422
+
+
+
+def test_telegram_test_endpoint_requires_admin_token(monkeypatch):
+    monkeypatch.setattr("app.main.settings.aurum_admin_api_token", "test-admin-token")
+    response = client.post("/api/v1/telegram/test")
+    assert response.status_code == 403
+
+
+def test_telegram_test_endpoint_is_disabled_without_admin_token(monkeypatch):
+    monkeypatch.setattr("app.main.settings.aurum_admin_api_token", "")
+    response = client.post("/api/v1/telegram/test")
+    assert response.status_code == 503
