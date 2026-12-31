@@ -9,6 +9,8 @@ class Settings(BaseSettings):
     market_symbol: str = "XAU/USD"
     telegram_bot_token: str = ""
     telegram_chat_id: str = ""
+    aurum_scheduler_token: str = ""
+    signal_state_path: str = "/tmp/aurum_signal_state.sqlite3"
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
