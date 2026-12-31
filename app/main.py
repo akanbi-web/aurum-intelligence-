@@ -1,5 +1,5 @@
 from pathlib import Path
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from time import monotonic
 
 from fastapi import FastAPI, HTTPException, Query
@@ -8,7 +8,9 @@ from fastapi.responses import HTMLResponse
 from app.config import settings
 from app.analysis.top_down import analyse_top_down
 from app.backtesting.engine import run_backtest
-from app.providers.twelvedata import MarketDataError, TwelveDataProvider
+from app.providers.twelvedata import (
+    INTERVAL_SECONDS, MarketDataError, TwelveDataProvider, parse_candle_time,
+)
 from app.notifications.telegram import (
     TelegramNotificationError,
     send_telegram_message,
@@ -23,6 +25,14 @@ app = FastAPI(
     ),
     version=settings.app_version,
 )
+
+
+def _closed_candles(candles: list[dict], interval: str, now: datetime) -> list[dict]:
+    duration = timedelta(seconds=INTERVAL_SECONDS[interval])
+    return [
+        candle for candle in candles
+        if parse_candle_time(str(candle["datetime"])) + duration <= now
+    ]
 
 
 @app.get("/", tags=["system"])
@@ -46,34 +56,79 @@ def health() -> dict[str, str]:
 
 @app.get("/api/v1/market/status", tags=["market"])
 def market_status() -> dict[str, str | bool]:
+    configured = bool(settings.twelve_data_api_key)
     return {
         "instrument": settings.market_symbol,
         "provider": "Twelve Data",
-        "provider_connected": bool(settings.twelve_data_api_key),
-        "data_status": (
-            "configured_not_yet_verified"
-            if settings.twelve_data_api_key
-            else "api_key_required"
-        ),
+        "credentials_configured": configured,
+        "provider_connected": False,
+        "data_status": "configured_not_yet_verified" if configured else "api_key_required",
         "message": (
-            "Provider credentials are configured; request candles to verify access."
-            if settings.twelve_data_api_key
-            else "Add TWELVE_DATA_API_KEY in Render environment variables."
+            "Credentials are present; a successful candle request is still required to verify the feed."
+            if configured else
+            "Add TWELVE_DATA_API_KEY in Render environment variables."
         ),
     }
 
 
 @app.get("/api/v1/analysis/top-down", tags=["analysis"])
 def top_down_analysis() -> dict:
-    """Run the 4H trend -> 1H levels -> 15m confirmation framework."""
+    """Analyse only completed 4H, 1H and 15m candles."""
     provider = TwelveDataProvider()
     try:
-        h4 = provider.get_candles(interval="4h", outputsize=100)["candles"]
-        h1 = provider.get_candles(interval="1h", outputsize=100)["candles"]
-        m15 = provider.get_candles(interval="15min", outputsize=100)["candles"]
+        h4_raw = provider.get_candles(interval="4h", outputsize=100)["candles"]
+        h1_raw = provider.get_candles(interval="1h", outputsize=100)["candles"]
+        m15_raw = provider.get_candles(interval="15min", outputsize=100)["candles"]
     except MarketDataError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
-    result = analyse_top_down(h4, h1, m15)
+
+    now = datetime.now(timezone.utc)
+    h4 = _closed_candles(h4_raw, "4h", now)
+    h1 = _closed_candles(h1_raw, "1h", now)
+    m15 = _closed_candles(m15_raw, "15min", now)
+    if min(len(h4), len(h1), len(m15)) < 12:
+        return {
+            "symbol": settings.market_symbol,
+            "decision": "NO TRADE",
+            "reasons": ["Insufficient completed candle history after excluding live candles."],
+            "data_quality": {
+                "status": "insufficient_closed_candles",
+                "closed_counts": {"4h": len(h4), "1h": len(h1), "15min": len(m15)},
+                "partial_candles_excluded": True,
+            },
+        }
+
+    latest_m15 = parse_candle_time(str(m15[-1]["datetime"]))
+    age_seconds = (now - (latest_m15 + timedelta(minutes=15))).total_seconds()
+    if age_seconds < -300:
+        return {
+            "symbol": settings.market_symbol,
+            "decision": "NO TRADE",
+            "reasons": ["Provider candle timestamp is unexpectedly in the future."],
+            "data_quality": {"status": "invalid_future_timestamp"},
+        }
+    if age_seconds > 30 * 60:
+        return {
+            "symbol": settings.market_symbol,
+            "decision": "NO TRADE",
+            "reasons": ["Latest completed 15m candle is stale; waiting for fresh market data."],
+            "data_quality": {
+                "status": "stale",
+                "last_completed_15m_candle": latest_m15.isoformat(),
+                "age_minutes": round(age_seconds / 60, 1),
+                "partial_candles_excluded": True,
+            },
+        }
+
+    result = analyse_top_down(h4, h1, m15, now=now)
+    result["data_quality"] = {
+        "status": "fresh",
+        "closed_counts": {"4h": len(h4), "1h": len(h1), "15min": len(m15)},
+        "last_completed_15m_candle": latest_m15.isoformat(),
+        "age_minutes": round(max(0, age_seconds) / 60, 1),
+        "partial_candles_excluded": True,
+        "provider": "Twelve Data",
+    }
     return {"symbol": settings.market_symbol, **result}
 
 
@@ -94,14 +149,19 @@ def historical_backtest(
     except MarketDataError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
     try:
-        return {"symbol": settings.market_symbol, **run_backtest(
+        result = run_backtest(
             h4, h1, m15,
             initial_equity=initial_equity,
             risk_percent=risk_percent,
             spread_price=spread_price,
             slippage_price=slippage_price,
             commission_per_unit=commission_per_unit,
-        )}
+        )
+        result["data_limitations"] = (
+            "Twelve Data request is capped at 500 candles per timeframe. "
+            "This is a short sample, not multi-regime or walk-forward validation."
+        )
+        return {"symbol": settings.market_symbol, **result}
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
@@ -122,14 +182,12 @@ def market_candles(
 
 @app.get("/dashboard", response_class=HTMLResponse, tags=["analysis"])
 def analysis_dashboard() -> HTMLResponse:
-    """Serve the live AURUM signal dashboard."""
     page = Path(__file__).parent / "static" / "dashboard.html"
     return HTMLResponse(page.read_text(encoding="utf-8"))
 
 
 @app.get("/journal", response_class=HTMLResponse, tags=["paper trading"])
 def paper_trade_journal() -> HTMLResponse:
-    """Serve the browser-local paper trade journal."""
     page = Path(__file__).parent / "static" / "journal.html"
     return HTMLResponse(page.read_text(encoding="utf-8"))
 
@@ -139,7 +197,6 @@ _telegram_last_test_at = 0.0
 
 @app.get("/api/v1/telegram/status", tags=["notifications"])
 def telegram_status() -> dict[str, bool | str]:
-    """Report whether Telegram credentials are configured without exposing them."""
     configured = telegram_is_configured()
     return {
         "configured": configured,
@@ -164,9 +221,9 @@ def telegram_test_message() -> dict[str, str]:
             detail="A test message was sent recently. Wait 60 seconds before trying again.",
         )
     message = (
-        "🟡 AURUM INTELLIGENCE — CONNECTION TEST\\n\\n"
-        "Your Telegram bot is connected successfully.\\n"
-        "This is only a setup test, not a trading signal.\\n\\n"
+        "🟡 AURUM INTELLIGENCE — CONNECTION TEST\n\n"
+        "Your Telegram bot is connected successfully.\n"
+        "This is only a setup test, not a trading signal.\n\n"
         f"Time: {datetime.now(timezone.utc).isoformat()}"
     )
     try:
