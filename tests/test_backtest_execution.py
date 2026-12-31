@@ -41,7 +41,8 @@ def test_backtest_applies_gap_through_stop_at_observed_open(monkeypatch):
     h4 = _bars(start - timedelta(hours=120), 40, 240)
     h1 = _bars(start - timedelta(hours=40), 50, 60)
     m15 = _bars(start, 14, 15)
-    m15[12].update({"open": 98.0, "high": 99.0, "low": 97.0, "close": 98.5})
+    m15[12].update({"open": 100.0, "high": 101.0, "low": 99.5, "close": 100.0})
+    m15[13].update({"open": 98.0, "high": 99.0, "low": 97.0, "close": 98.5})
 
     monkeypatch.setattr(engine, "analyse_top_down", lambda *args, **kwargs: {
         "decision": "BUY",
