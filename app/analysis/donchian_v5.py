@@ -142,7 +142,7 @@ def analyse_donchian(
     if atr is None or atr <= 0:
         reasons.append("H1 ATR(14) is unavailable.")
     if not session_pass:
-        reasons.append("H1 breakout closed outside the tested 12:00–21:00 UTC signal window.")
+        reasons.append("H1 breakout closed outside the tested UTC window (12:00 inclusive, 21:00 exclusive).")
 
     valid = (
         direction is not None
@@ -170,7 +170,7 @@ def analyse_donchian(
             "h1_donchian_40": {"direction": direction or "NO_BREAKOUT", "upper": upper, "lower": lower, "pass": direction is not None},
             "h1_adx14": {"value": round(adx, 3) if adx is not None else None, "threshold": 22, "pass": adx is not None and adx > 22},
             "h1_atr14": {"value": round(atr, 5) if atr is not None else None, "pass": atr is not None and atr > 0},
-            "signal_session_utc": {"close_time": signal_close_time.isoformat(), "window": "12:00–21:00 UTC", "pass": session_pass},
+            "signal_session_utc": {"close_time": signal_close_time.isoformat(), "window": "12:00 inclusive, 21:00 exclusive UTC", "pass": session_pass},
             "m30_context_only": m30_context,
         },
         "risk_template": {
