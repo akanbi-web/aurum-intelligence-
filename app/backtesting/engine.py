@@ -147,7 +147,7 @@ def run_backtest(
             "slippage_price_per_side": slippage_price,
             "commission_per_unit_round_turn": commission_per_unit,
             "cost_model": "Costs are deducted from each closed trade; spread is full round-turn price spread and slippage is charged on entry and exit.",
-            "position_sizing": "Fixed percentage of current equity divided by entry-to-stop price distance",
+            "position_sizing": "Abstract price-risk units only; NOT broker lots or executable XAU/USD size. Contract size, tick value, account currency and broker symbol specifications are required before real-money use.",
             "open_trades_at_end": "Excluded from closed-trade statistics",
         },
         "summary": {
@@ -167,5 +167,5 @@ def run_backtest(
         },
         "trades": trades[-100:],
         "trade_list_truncated": len(trades) > 100,
-        "warning": "Research only. No backtest guarantees future profitability. Results depend on the cost assumptions supplied and do not model variable spreads, market impact, financing or all data-quality effects.",
+        "warning": "Research only. No backtest guarantees future profitability. Position units are abstract price-risk units, not broker lots. Results depend on the cost assumptions supplied and do not model variable spreads, market impact, financing, gap fills, broker contract specifications or all data-quality effects.",
     }
