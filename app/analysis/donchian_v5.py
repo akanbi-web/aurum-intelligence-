@@ -60,17 +60,22 @@ def _adx(candles: list[Candle], period: int = 14) -> float | None:
     smooth_tr = _wilder(tr, period)
     smooth_plus = _wilder(plus_dm, period)
     smooth_minus = _wilder(minus_dm, period)
-    dx: list[float] = []
+    dx: list[float | None] = []
     for i in range(len(tr)):
         if smooth_tr[i] in (None, 0) or smooth_plus[i] is None or smooth_minus[i] is None:
-            dx.append(0.0)
+            dx.append(None)
             continue
         pdi = 100 * smooth_plus[i] / smooth_tr[i]
         mdi = 100 * smooth_minus[i] / smooth_tr[i]
         denom = pdi + mdi
         dx.append(100 * abs(pdi - mdi) / denom if denom else 0.0)
-    adx_values = _wilder(dx, period)
-    return adx_values[-1] if adx_values and adx_values[-1] is not None else None
+    valid_dx = [v for v in dx if v is not None]
+    if len(valid_dx) < period:
+        return None
+    adx = sum(valid_dx[:period]) / period
+    for value in valid_dx[period:]:
+        adx = (adx * (period - 1) + value) / period
+    return adx
 
 
 def _parse_time(value: str) -> datetime:
