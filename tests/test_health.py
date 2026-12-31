@@ -62,7 +62,6 @@ def test_provider_rejects_provider_error(monkeypatch) -> None:
         pass
 
 
-
 def test_provider_rejects_invalid_ohlc(monkeypatch):
     class FakeResponse:
         def raise_for_status(self):
@@ -82,3 +81,42 @@ def test_provider_rejects_invalid_ohlc(monkeypatch):
         assert False, "Expected MarketDataError for invalid OHLC"
     except MarketDataError:
         pass
+
+
+def test_position_size_endpoint_returns_estimate_and_unverified_flag():
+    response = client.get(
+        "/api/v1/risk/position-size",
+        params={
+            "equity": 10000,
+            "risk_percent": 0.5,
+            "entry_price": 2400,
+            "stop_price": 2390,
+            "contract_size_oz": 100,
+            "quote_to_account_rate": 1,
+            "lot_step": 0.01,
+            "min_lot": 0.01,
+            "max_lot": 100,
+        },
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["broker_specifications_verified"] is False
+    assert payload["trade_allowed_by_size"] is True
+    assert payload["lots"] == 0.05
+    assert payload["estimated_loss_at_stop_account_currency"] == 500
+
+
+def test_position_size_endpoint_rejects_invalid_broker_constraints():
+    response = client.get(
+        "/api/v1/risk/position-size",
+        params={
+            "equity": 10000,
+            "entry_price": 2400,
+            "stop_price": 2390,
+            "contract_size_oz": 100,
+            "lot_step": 0.1,
+            "min_lot": 0.1,
+            "max_lot": 0.05,
+        },
+    )
+    assert response.status_code == 422
