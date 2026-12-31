@@ -36,6 +36,7 @@ jobs:
     env:
       FROM_DATE: ${{ github.event.inputs.from_date || '2024-01-01' }}
       TO_DATE: ${{ github.event.inputs.to_date || '2027-01-01' }}
+      PYTHONPATH: .
     steps:
       - name: Check out reconstruction branch
         uses: actions/checkout@v5
