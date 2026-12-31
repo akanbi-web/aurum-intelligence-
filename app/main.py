@@ -1,8 +1,9 @@
 from pathlib import Path
+import hmac
 from datetime import datetime, timedelta, timezone
 from time import monotonic
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, Header, HTTPException, Query
 from fastapi.responses import HTMLResponse
 
 from app.config import settings
@@ -242,9 +243,15 @@ def telegram_status() -> dict[str, bool | str]:
 
 
 @app.post("/api/v1/telegram/test", tags=["notifications"])
-def telegram_test_message() -> dict[str, str]:
+def telegram_test_message(
+    admin_token: str = Header(default="", alias="X-Aurum-Admin-Token"),
+) -> dict[str, str]:
     """Send one fixed test message to the configured Telegram chat."""
     global _telegram_last_test_at
+    if not settings.aurum_admin_api_token:
+        raise HTTPException(status_code=503, detail="Set AURUM_ADMIN_API_TOKEN in Render before using this endpoint.")
+    if not hmac.compare_digest(admin_token, settings.aurum_admin_api_token):
+        raise HTTPException(status_code=403, detail="Invalid admin token.")
     if not telegram_is_configured():
         raise HTTPException(
             status_code=503,
