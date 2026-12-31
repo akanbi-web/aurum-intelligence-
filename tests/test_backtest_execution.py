@@ -22,7 +22,7 @@ def test_backtest_enters_at_next_bar_open_not_signal_close(monkeypatch):
     h1 = _bars(start - timedelta(hours=40), 50, 60)
     m15 = _bars(start, 14, 15)
     m15[11]["close"] = 100.0
-    m15[12].update({"open": 102.0, "high": 106.0, "low": 101.0, "close": 105.0})
+    m15[12].update({"open": 102.0, "high": 109.0, "low": 101.0, "close": 105.0})
 
     monkeypatch.setattr(engine, "analyse_top_down", lambda *args, **kwargs: {
         "decision": "BUY",
@@ -35,9 +35,9 @@ def test_backtest_enters_at_next_bar_open_not_signal_close(monkeypatch):
     assert trade["entry_time"] == m15[12]["datetime"]
     assert trade["outcome"] == "WIN"
     assert trade["risk_cash_at_entry"] == 100.0
-    assert trade["r_multiple_after_costs"] == 1.0
-    assert result["summary"]["expectancy_per_trade"] == 100.0
-    assert result["summary"]["average_r_multiple_after_costs"] == 1.0
+    assert trade["r_multiple_after_costs"] == 2.0
+    assert result["summary"]["expectancy_per_trade"] == 200.0
+    assert result["summary"]["average_r_multiple_after_costs"] == 2.0
     assert result["summary"]["max_consecutive_wins"] == 1
 
 
