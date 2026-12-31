@@ -34,6 +34,11 @@ def test_backtest_enters_at_next_bar_open_not_signal_close(monkeypatch):
     assert trade["entry"] == 102.0
     assert trade["entry_time"] == m15[12]["datetime"]
     assert trade["outcome"] == "WIN"
+    assert trade["risk_cash_at_entry"] == 100.0
+    assert trade["r_multiple_after_costs"] == 1.0
+    assert result["summary"]["expectancy_per_trade"] == 100.0
+    assert result["summary"]["average_r_multiple_after_costs"] == 1.0
+    assert result["summary"]["max_consecutive_wins"] == 1
 
 
 def test_backtest_applies_gap_through_stop_at_observed_open(monkeypatch):
