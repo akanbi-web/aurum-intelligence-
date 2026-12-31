@@ -28,8 +28,8 @@ h2{font-size:14px;margin:0 0 12px;color:#e5c36f}.reason{padding:10px 0;border-bo
 <div id="decision" class="decision wait">LOADING</div><div id="summary" class="muted">Fetching the latest available candles for the 4H, 1H and 15m analysis.</div>
 <div class="grid">
 <div class="metric"><span>ENTRY TIMING</span><strong id="entry">—</strong></div>
-<div class="metric"><span>STOP DISTANCE</span><strong id="sl">—</strong></div>
-<div class="metric"><span>TARGET DISTANCE</span><strong id="tp">—</strong></div>
+<div class="metric"><span>STOP LOSS</span><strong id="sl">—</strong></div>
+<div class="metric"><span>TAKE PROFIT</span><strong id="tp">—</strong></div>
 <div class="metric"><span>REWARD : RISK</span><strong id="rr">—</strong></div>
 </div></section>
 <div class="cols">
@@ -49,10 +49,10 @@ async function load(){
   const data=await res.json();if(!res.ok)throw new Error(data.detail||'Market-data request failed');
   const d=data.decision||'NO TRADE', c=data.checklist||{}, r=data.risk_template||{};
   el('decision').textContent=d;el('decision').className='decision '+(d==='BUY'?'buy':d==='SELL'?'sell':'wait');
-  el('summary').textContent=d==='NO TRADE'?'No trade. At least one required filter is not satisfied.':'All filters passed. Wait for the next M15 candle open; this is not an instruction to enter at the current price.';
-  el('entry').textContent=d==='NO TRADE'?'—':'NEXT M15 OPEN';
-  el('sl').textContent=r.stop_distance===null||r.stop_distance===undefined?'—':fmt(r.stop_distance)+' price units';
-  el('tp').textContent=r.target_distance===null||r.target_distance===undefined?'—':fmt(r.target_distance)+' price units';
+  el('summary').textContent=d==='NO TRADE'?'No trade. At least one required filter is not satisfied.':'All filters passed and the next M15 open was verified inside the execution window. Confirm the displayed prices in TradingView.';
+  el('entry').textContent=fmt(r.entry);
+  el('sl').textContent=fmt(r.stop_loss);
+  el('tp').textContent=fmt(r.take_profit);
   el('rr').textContent=r.reward_to_risk===null||r.reward_to_risk===undefined?'—':'1 : '+fmt(r.reward_to_risk);
   const h=c.h4_trend||{}, b=c.h1_donchian_40||{}, a=c.h1_adx14||{}, t=c.h1_atr14||{};
   el('trend').textContent='H4 EMA50/200: '+(h.value||'—')+' · '+(h.pass?'PASS':'FAIL');
@@ -61,7 +61,7 @@ async function load(){
   el('session').textContent='M30 context: '+(c.m30_context_only||'—')+' (informational only)';
   el('reasons').innerHTML=(data.reasons||[]).map(()=>'<div class="reason"></div>').join('');
   [...el('reasons').children].forEach((node,i)=>node.textContent=data.reasons[i]);
-  el('updated').textContent='Checked '+new Date(data.as_of||Date.now()).toLocaleTimeString()+' · H4 '+data.completed_candles.h4+' / H1 '+data.completed_candles.h1+' closed bars';
+  el('updated').textContent='Checked '+new Date(data.as_of||Date.now()).toLocaleTimeString()+' · '+(data.status||'')+' · H4 '+data.completed_candles.h4+' / H1 '+data.completed_candles.h1+' closed bars';
  }catch(e){el('decision').textContent='DATA ERROR';el('decision').className='decision error';el('summary').textContent=e.message;el('updated').textContent='Could not update';}
  finally{el('refresh').disabled=false;}
 }
