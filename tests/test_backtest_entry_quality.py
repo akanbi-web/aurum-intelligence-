@@ -27,7 +27,7 @@ def test_backtest_skips_entry_when_next_bar_gap_breaks_minimum_reward_risk(monke
 
     def signal_only_before_gap(*args, **kwargs):
         calls["count"] += 1
-        if calls["count"] == 12:
+        if calls["count"] == 1:
             return {
                 "decision": "BUY",
                 "risk": {
