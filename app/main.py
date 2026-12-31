@@ -8,6 +8,7 @@ from fastapi.responses import HTMLResponse
 from app.config import settings
 from app.analysis.top_down import analyse_top_down
 from app.backtesting.engine import run_backtest
+from app.risk.position_sizing import calculate_xauusd_position_size
 from app.providers.twelvedata import (
     INTERVAL_SECONDS, MarketDataError, TwelveDataProvider, parse_candle_time,
 )
@@ -132,6 +133,41 @@ def top_down_analysis() -> dict:
     return {"symbol": settings.market_symbol, **result}
 
 
+@app.get("/api/v1/risk/position-size", tags=["risk management"])
+def position_size(
+    equity: float = Query(..., gt=0, description="Account equity in account currency"),
+    risk_percent: float = Query(default=0.5, gt=0, le=5),
+    entry_price: float = Query(..., gt=0),
+    stop_price: float = Query(..., gt=0),
+    contract_size_oz: float = Query(..., gt=0, description="Verified ounces per 1.00 broker lot"),
+    quote_to_account_rate: float = Query(default=1.0, gt=0, description="USD-to-account-currency conversion; use 1 for USD account"),
+    lot_step: float = Query(default=0.01, gt=0),
+    min_lot: float = Query(default=0.01, gt=0),
+    max_lot: float = Query(default=100.0, gt=0),
+) -> dict:
+    """Estimate broker lots from explicitly supplied broker contract specifications."""
+    try:
+        result = calculate_xauusd_position_size(
+            equity=equity,
+            risk_percent=risk_percent,
+            entry_price=entry_price,
+            stop_price=stop_price,
+            contract_size_oz=contract_size_oz,
+            quote_to_account_rate=quote_to_account_rate,
+            lot_step=lot_step,
+            min_lot=min_lot,
+            max_lot=max_lot,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {
+        "symbol": "XAU/USD",
+        "model": "Linear USD-quoted CFD estimate",
+        "broker_specifications_verified": False,
+        **result,
+    }
+
+
 @app.get("/api/v1/backtest", tags=["backtesting"])
 def historical_backtest(
     initial_equity: float = Query(default=10000, gt=0),
@@ -159,7 +195,7 @@ def historical_backtest(
         )
         result["data_limitations"] = (
             "Twelve Data request is capped at 500 candles per timeframe. "
-            "This is a short sample, not multi-regime or walk-forward validation."
+            "This short overlapping sample is not multi-regime or walk-forward validation."
         )
         return {"symbol": settings.market_symbol, **result}
     except ValueError as exc:
