@@ -1,5 +1,7 @@
 from datetime import datetime, timedelta, timezone
 
+import pytest
+
 from app.backtesting import engine
 
 
@@ -57,3 +59,14 @@ def test_backtest_applies_gap_through_stop_at_observed_open(monkeypatch):
     assert result["summary"]["trades"] == 1
     assert result["trades"][0]["exit"] == 98.0
     assert result["trades"][0]["outcome"] == "LOSS_GAP"
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"initial_equity": float("inf")},
+    {"spread_price": float("nan")},
+    {"slippage_price": float("inf")},
+    {"commission_per_unit": float("nan")},
+])
+def test_backtest_rejects_non_finite_assumptions(kwargs):
+    with pytest.raises(ValueError, match="finite"):
+        engine.run_backtest([], [], [], **kwargs)
