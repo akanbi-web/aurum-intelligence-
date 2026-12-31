@@ -43,13 +43,16 @@ def calculate_xauusd_position_size(
     if lot_step <= 0 or min_lot <= 0 or max_lot < min_lot:
         raise ValueError("Lot step and minimum lot must be positive; maximum lot must be at least minimum lot.")
 
+    max_step_aligned = math.floor((max_lot + 1e-12) / lot_step) * lot_step
+    if max_step_aligned < min_lot:
+        raise ValueError("Broker maximum lot cannot reach the minimum lot using the supplied lot step.")
+
     risk_cash = equity * risk_percent / 100.0
     stop_distance = abs(entry_price - stop_price)
     loss_per_lot = stop_distance * contract_size_oz * quote_to_account_rate
     raw_lots = risk_cash / loss_per_lot
     stepped_lots = math.floor((raw_lots + 1e-12) / lot_step) * lot_step
-    lots = min(stepped_lots, max_lot)
-    lots = round(lots, 8)
+    lots = round(min(stepped_lots, max_step_aligned), 8)
     actual_risk = lots * loss_per_lot
 
     if lots < min_lot:
