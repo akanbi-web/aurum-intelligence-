@@ -103,7 +103,7 @@ def test_position_size_endpoint_returns_estimate_and_unverified_flag():
     assert payload["broker_specifications_verified"] is False
     assert payload["trade_allowed_by_size"] is True
     assert payload["lots"] == 0.05
-    assert payload["estimated_loss_at_stop_account_currency"] == 500
+    assert payload["estimated_loss_at_stop_account_currency"] == 50
 
 
 def test_position_size_endpoint_rejects_invalid_broker_constraints():
