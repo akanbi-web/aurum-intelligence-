@@ -37,7 +37,7 @@ h2{font-size:14px;margin:0 0 12px;color:#e5c36f}.reason{padding:10px 0;border-bo
 <section class="panel"><h2>Why AURUM decided this</h2><div id="reasons" class="muted">Analysis reasons will appear here.</div></section>
 </div>
 <section class="panel"><h2>How to use the signal</h2><div class="muted">Only consider a BUY or SELL when AURUM displays that decision and all price levels are present. Enter the same levels in TradingView Paper Trading. If it says NO TRADE, stay out and wait for the next analysis. Do not treat a missing level as zero or guess an entry.</div><div class="links"><a href="/journal">Open paper-trade journal →</a><a href="/docs">API details →</a></div></section>
-<div class="footer">Research tool only. Signals are not guaranteed and may be wrong. Data can be delayed; confirm the current price and candle status in TradingView before any paper entry. No orders are placed by AURUM. Auto-refreshes every 60 seconds.</div>
+<div class="footer">Research tool only. Signals are not guaranteed and may be wrong. Data can be delayed; confirm the current price and candle status in TradingView before any paper entry. No orders are placed by AURUM. Refresh manually around the close of each H1 candle; the next-M15 entry is valid only in the first 60 seconds.</div>
 </main>
 <script>
 const el=id=>document.getElementById(id);
@@ -65,5 +65,5 @@ async function load(){
  }catch(e){el('decision').textContent='DATA ERROR';el('decision').className='decision error';el('summary').textContent=e.message;el('updated').textContent='Could not update';}
  finally{el('refresh').disabled=false;}
 }
-el('refresh').addEventListener('click',load);load();setInterval(load,60000);
+el('refresh').addEventListener('click',load);load();
 </script></body></html>
