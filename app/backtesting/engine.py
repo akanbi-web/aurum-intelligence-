@@ -161,6 +161,8 @@ def run_backtest(
             "gross_pnl": round(gross_pnl, 2),
             "estimated_costs": round(trade_costs, 2),
             "pnl": round(pnl, 2),
+            "risk_cash_at_entry": round(risk_cash, 2),
+            "r_multiple_after_costs": round(pnl / risk_cash, 4) if risk_cash else None,
             "equity_after": round(equity, 2),
             "reward_to_risk": round(reward_distance / risk_distance, 2),
         })
@@ -168,8 +170,23 @@ def run_backtest(
 
     wins = sum(1 for trade in trades if trade["outcome"].startswith("WIN"))
     losses = sum(1 for trade in trades if trade["outcome"].startswith("LOSS"))
-    net_wins = sum(t["pnl"] for t in trades if t["pnl"] > 0)
-    net_losses = abs(sum(t["pnl"] for t in trades if t["pnl"] < 0))
+    winning_trades = [t["pnl"] for t in trades if t["pnl"] > 0]
+    losing_trades = [t["pnl"] for t in trades if t["pnl"] < 0]
+    net_wins = sum(winning_trades)
+    net_losses = abs(sum(losing_trades))
+    loss_streak = max_loss_streak = win_streak = max_win_streak = 0
+    for trade in trades:
+        if trade["pnl"] < 0:
+            loss_streak += 1
+            win_streak = 0
+            max_loss_streak = max(max_loss_streak, loss_streak)
+        elif trade["pnl"] > 0:
+            win_streak += 1
+            loss_streak = 0
+            max_win_streak = max(max_win_streak, win_streak)
+        else:
+            loss_streak = win_streak = 0
+    r_values = [t["r_multiple_after_costs"] for t in trades if t["r_multiple_after_costs"] is not None]
     cost_inputs_all_zero = spread_price == 0 and slippage_price == 0 and commission_per_unit == 0
     return {
         "status": "completed" if trades else "insufficient_trades",
@@ -207,6 +224,12 @@ def run_backtest(
             "ending_equity": round(equity, 2),
             "return_percent": round((equity / initial_equity - 1) * 100, 2),
             "profit_factor_after_costs": round(net_wins / net_losses, 2) if net_losses else None,
+            "expectancy_per_trade": round(sum(t["pnl"] for t in trades) / len(trades), 2) if trades else 0.0,
+            "average_winning_trade": round(sum(winning_trades) / len(winning_trades), 2) if winning_trades else None,
+            "average_losing_trade": round(sum(losing_trades) / len(losing_trades), 2) if losing_trades else None,
+            "average_r_multiple_after_costs": round(sum(r_values) / len(r_values), 4) if r_values else None,
+            "max_consecutive_losses": max_loss_streak,
+            "max_consecutive_wins": max_win_streak,
             "max_drawdown_percent": round(max_drawdown, 2),
             "skipped_unresolved_trades": skipped,
         },
