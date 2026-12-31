@@ -19,6 +19,8 @@ on:
     paths:
       - ".github/workflows/historical-backtest.yml"
       - "scripts/run_dukascopy_backtest.py"
+      - "app/backtesting/engine.py"
+      - "app/analysis/top_down.py"
 
 permissions:
   contents: read
