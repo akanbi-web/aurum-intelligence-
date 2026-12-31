@@ -31,6 +31,9 @@ def run_backtest(
     commission_per_unit: float = 0.0,
 ) -> dict[str, Any]:
     """Replay closed-candle signals with next-bar-open entries and conservative exits."""
+    numeric_inputs = (initial_equity, risk_percent, spread_price, slippage_price, commission_per_unit)
+    if not all(math.isfinite(float(value)) for value in numeric_inputs):
+        raise ValueError("Backtest numeric inputs must be finite.")
     if initial_equity <= 0 or not 0 < risk_percent <= 5:
         raise ValueError("initial_equity must be positive and risk_percent must be between 0 and 5")
     if min(spread_price, slippage_price, commission_per_unit) < 0:
