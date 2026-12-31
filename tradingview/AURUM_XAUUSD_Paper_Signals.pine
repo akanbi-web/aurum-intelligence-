@@ -26,6 +26,7 @@ londonSession = input.session("0800-1700", "London local time", group=groupSessi
 newYorkSession = input.session("0800-1700", "New York local time", group=groupSession)
 
 is15m = timeframe.isminutes and timeframe.multiplier == 15
+isXauUsd = syminfo.basecurrency == "XAU" and syminfo.currency == "USD"
 inLondon = not na(time(timeframe.period, londonSession, "Europe/London"))
 inNewYork = not na(time(timeframe.period, newYorkSession, "America/New_York"))
 sessionOK = not useSession or inLondon or inNewYork
@@ -45,8 +46,8 @@ atr15 = ta.atr(atrLen)
 longSetup = low <= ema15 and ta.crossover(close, ema15) and close > open and rsi15 >= rsiLongMin
 shortSetup = high >= ema15 and ta.crossunder(close, ema15) and close < open and rsi15 <= rsiShortMax
 
-buySignal = is15m and barstate.isconfirmed and sessionOK and trendLong and longSetup and not na(atr15)
-sellSignal = is15m and barstate.isconfirmed and sessionOK and trendShort and shortSetup and not na(atr15)
+buySignal = isXauUsd and is15m and barstate.isconfirmed and sessionOK and trendLong and longSetup and not na(atr15)
+sellSignal = isXauUsd and is15m and barstate.isconfirmed and sessionOK and trendShort and shortSetup and not na(atr15)
 
 var float lastEntry = na
 var float lastStop = na
@@ -82,7 +83,7 @@ alertcondition(sellSignal, title="AURUM SELL signal", message="AURUM SELL on {{t
 var table status = table.new(position.top_right, 2, 5, border_width=1)
 if barstate.islast
     table.cell(status, 0, 0, "AURUM", text_color=color.white, bgcolor=color.rgb(25, 35, 55))
-    table.cell(status, 1, 0, is15m ? "15m chart OK" : "USE 15m", text_color=color.white, bgcolor=is15m ? color.green : color.red)
+    table.cell(status, 1, 0, not isXauUsd ? "USE XAU/USD" : is15m ? "15m chart OK" : "USE 15m", text_color=color.white, bgcolor=isXauUsd and is15m ? color.green : color.red)
     table.cell(status, 0, 1, "4H trend")
     table.cell(status, 1, 1, trendLong ? "BULLISH" : trendShort ? "BEARISH" : "MIXED")
     table.cell(status, 0, 2, "1H trend")
