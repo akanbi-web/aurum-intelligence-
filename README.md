@@ -10,7 +10,7 @@ A research-first Python API for XAU/USD analysis. It is not an automated executi
 - Top-down 4H structure, 1H levels and 15m confirmation research rules.
 - Backtest uses closed candles, next-15m-bar-open entries, conservative stop-first handling when stop and target are both touched, and gap-through exit prices.
 - Broker-specification-aware XAU/USD CFD position-size estimate at `/api/v1/risk/position-size`.
-- Telegram connection test only; no automatic signal lifecycle or order execution.
+- Telegram connection test only; protected by a dedicated admin token; no automatic signal lifecycle or order execution.
 
 ## Data feed
 
@@ -27,6 +27,10 @@ GET /api/v1/risk/position-size?equity=10000&risk_percent=0.5&entry_price=2400&st
 ```
 
 The endpoint marks broker specifications as unverified. Confirm the exact XAUUSD symbol contract, tick value, lot rules, account currency and conversion with your broker before relying on any output.
+
+## Telegram test endpoint security
+
+Set `AURUM_ADMIN_API_TOKEN` as a secret environment variable in Render before calling `POST /api/v1/telegram/test`. Send it in the `X-Aurum-Admin-Token` header. Do not put the token in a public URL or share it in chat. The endpoint remains disabled until this token is configured.
 
 ## Backtesting limitations
 
