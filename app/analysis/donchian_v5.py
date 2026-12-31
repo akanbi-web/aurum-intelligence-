@@ -175,3 +175,58 @@ def analyse_donchian(
             "A signal is not proof of profitability; paper-trade and validate independently.",
         ],
     }
+
+
+
+def apply_next_m15_entry(
+    result: dict[str, Any],
+    h1: list[Candle],
+    m15_raw: list[Candle],
+    now: datetime,
+    *,
+    entry_window_seconds: int = 60,
+) -> dict[str, Any]:
+    """Attach an entry only when the next M15 bar has just opened.
+
+    If the first minute of that bar has passed, the setup is discarded rather
+    than backdating an entry to a price the user could no longer obtain.
+    """
+    if result.get("decision") not in ("BUY", "SELL"):
+        return result
+    if not h1 or not m15_raw:
+        result["decision"] = "NO TRADE"
+        result["status"] = "ENTRY_DATA_MISSING"
+        result["reasons"] = ["Could not verify the next M15 candle open."]
+        return result
+
+    h1_close_time = _parse_time(str(h1[-1]["datetime"])) + timedelta(hours=1)
+    next_bar = next(
+        (bar for bar in m15_raw if _parse_time(str(bar["datetime"])) == h1_close_time),
+        None,
+    )
+    age = (now.astimezone(timezone.utc) - h1_close_time).total_seconds()
+    if next_bar is None or age < 0 or age > entry_window_seconds:
+        result["decision"] = "NO TRADE"
+        result["status"] = "ENTRY_WINDOW_MISSED"
+        result["reasons"] = [
+            "The next M15 candle open could not be executed inside the 60-second entry window. No late entry is issued."
+        ]
+        result["risk_template"].update({"entry": None, "stop_loss": None, "take_profit": None})
+        return result
+
+    entry = float(next_bar["open"])
+    stop_distance = float(result["risk_template"]["stop_distance"])
+    target_distance = float(result["risk_template"]["target_distance"])
+    if result["decision"] == "BUY":
+        stop, target = entry - stop_distance, entry + target_distance
+    else:
+        stop, target = entry + stop_distance, entry - target_distance
+    result["risk_template"].update({
+        "entry": round(entry, 5),
+        "stop_loss": round(stop, 5),
+        "take_profit": round(target, 5),
+        "entry_candle_time": h1_close_time.isoformat(),
+        "entry_window_seconds": entry_window_seconds,
+    })
+    result["status"] = "ENTRY_CONFIRMED"
+    return result
