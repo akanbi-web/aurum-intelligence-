@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from bisect import bisect_right
+import math
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -85,7 +86,11 @@ def run_backtest(
         target = float(target)
         risk_distance = abs(entry - stop)
         reward_distance = abs(target - entry)
-        if risk_distance <= 0 or reward_distance <= 0:
+        try:
+            minimum_rr = float(analysis.get("risk", {}).get("minimum_reward_to_risk", 2.0))
+        except (TypeError, ValueError):
+            minimum_rr = float("nan")
+        if risk_distance <= 0 or reward_distance <= 0 or not math.isfinite(minimum_rr) or minimum_rr <= 0:
             skipped += 1
             i += 1
             continue
@@ -93,6 +98,12 @@ def run_backtest(
             # If the market opens beyond a planned level, the setup is no
             # longer valid at a sensible entry price; skip rather than invent
             # a fill or open a position after its stop was crossed.
+            skipped += 1
+            i += 1
+            continue
+        # Recheck the minimum reward/risk after the next-bar entry price is known.
+        # A gap can turn a valid signal-close setup into a poor or invalid entry.
+        if reward_distance / risk_distance < minimum_rr:
             skipped += 1
             i += 1
             continue
