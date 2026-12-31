@@ -32,7 +32,7 @@ def run_backtest(
     slippage_price: float = 0.0,
     commission_per_unit: float = 0.0,
 ) -> dict[str, Any]:
-    """Replay the live top-down rules using only candles closed at each decision time."""
+    """Replay closed-candle signals with next-bar-open entries and conservative intrabar exits."""
     if initial_equity <= 0 or not 0 < risk_percent <= 5:
         raise ValueError("initial_equity must be positive and risk_percent must be between 0 and 5")
     if min(spread_price, slippage_price, commission_per_unit) < 0:
@@ -64,17 +64,27 @@ def run_backtest(
             i += 1
             continue
 
-        entry = float(signal_candle["close"])
+        # A signal is known only after the signal candle closes. Model entry at
+        # the following candle's open rather than filling retrospectively at close.
+        entry_index = i + 1
+        entry_bar = ordered[entry_index]
+        entry = float(entry_bar["open"])
         stop = analysis["risk"].get("stop_loss")
         target = analysis["risk"].get("take_profit")
-        if stop is None or target is None or entry == stop:
+        if stop is None or target is None or entry == float(stop):
             skipped += 1
             i += 1
             continue
 
-        risk_distance = abs(entry - float(stop))
-        reward_distance = abs(float(target) - entry)
+        stop = float(stop)
+        target = float(target)
+        risk_distance = abs(entry - stop)
+        reward_distance = abs(target - entry)
         if risk_distance <= 0 or reward_distance <= 0:
+            skipped += 1
+            i += 1
+            continue
+        if (direction == "BUY" and not stop < entry < target) or (direction == "SELL" and not target < entry < stop):
             skipped += 1
             i += 1
             continue
@@ -83,22 +93,38 @@ def run_backtest(
         units = risk_cash / risk_distance
         exit_price = None
         outcome = "OPEN"
-        exit_index = i + 1
+        exit_index = entry_index
 
-        for j in range(i + 1, len(ordered)):
+        for j in range(entry_index, len(ordered)):
             bar = ordered[j]
+            open_price = float(bar["open"])
             high, low = float(bar["high"]), float(bar["low"])
-            if direction == "BUY":
-                stop_hit, target_hit = low <= float(stop), high >= float(target)
-            else:
-                stop_hit, target_hit = high >= float(stop), low <= float(target)
 
-            # If both levels are touched in one candle, assume the stop was hit first.
+            # Gap-through exits are filled at the observed open, not the
+            # unavailable stop/target price. If both levels are crossed inside
+            # one candle, assume the stop occurred first.
+            if direction == "BUY":
+                if open_price <= stop:
+                    exit_price, outcome, exit_index = open_price, "LOSS_GAP", j
+                    break
+                if open_price >= target:
+                    exit_price, outcome, exit_index = open_price, "WIN_GAP", j
+                    break
+                stop_hit, target_hit = low <= stop, high >= target
+            else:
+                if open_price >= stop:
+                    exit_price, outcome, exit_index = open_price, "LOSS_GAP", j
+                    break
+                if open_price <= target:
+                    exit_price, outcome, exit_index = open_price, "WIN_GAP", j
+                    break
+                stop_hit, target_hit = high >= stop, low <= target
+
             if stop_hit:
-                exit_price, outcome, exit_index = float(stop), "LOSS", j
+                exit_price, outcome, exit_index = stop, "LOSS", j
                 break
             if target_hit:
-                exit_price, outcome, exit_index = float(target), "WIN", j
+                exit_price, outcome, exit_index = target, "WIN", j
                 break
 
         if exit_price is None:
@@ -107,7 +133,7 @@ def run_backtest(
             continue
 
         gross_pnl = (exit_price - entry) * units if direction == "BUY" else (entry - exit_price) * units
-        # spread_price is the full quoted spread; slippage_price is per side.
+        # Costs are cash-denominated assumptions per abstract price unit.
         trade_costs = units * (spread_price + 2 * slippage_price + commission_per_unit)
         pnl = gross_pnl - trade_costs
         total_costs += trade_costs
@@ -118,11 +144,12 @@ def run_backtest(
         max_drawdown = max(max_drawdown, drawdown)
         trades.append({
             "direction": direction,
-            "entry_time": str(signal_candle["datetime"]),
+            "signal_time": str(signal_candle["datetime"]),
+            "entry_time": str(entry_bar["datetime"]),
             "exit_time": str(ordered[exit_index]["datetime"]),
             "entry": round(entry, 5),
-            "stop_loss": round(float(stop), 5),
-            "take_profit": round(float(target), 5),
+            "stop_loss": round(stop, 5),
+            "take_profit": round(target, 5),
             "exit": round(exit_price, 5),
             "outcome": outcome,
             "gross_pnl": round(gross_pnl, 2),
@@ -133,21 +160,23 @@ def run_backtest(
         })
         i = exit_index + 1
 
-    wins = sum(1 for trade in trades if trade["outcome"] == "WIN")
-    losses = sum(1 for trade in trades if trade["outcome"] == "LOSS")
+    wins = sum(1 for trade in trades if trade["outcome"].startswith("WIN"))
+    losses = sum(1 for trade in trades if trade["outcome"].startswith("LOSS"))
     gross_profit = sum(t["pnl"] for t in trades if t["pnl"] > 0)
     gross_loss = abs(sum(t["pnl"] for t in trades if t["pnl"] < 0))
     return {
         "status": "completed" if trades else "insufficient_trades",
-        "method": "Historical candle replay; closed candles only; conservative stop-first same-candle handling",
+        "method": "Closed-candle replay; next-bar-open entries; gap-aware exits; conservative stop-first same-candle handling",
         "assumptions": {
             "initial_equity": round(initial_equity, 2),
             "risk_per_trade_percent": risk_percent,
             "spread_price": spread_price,
             "slippage_price_per_side": slippage_price,
             "commission_per_unit_round_turn": commission_per_unit,
-            "cost_model": "Costs are deducted from each closed trade; spread is full round-turn price spread and slippage is charged on entry and exit.",
-            "position_sizing": "Abstract price-risk units only; NOT broker lots or executable XAU/USD size. Contract size, tick value, account currency and broker symbol specifications are required before real-money use.",
+            "cost_model": "Spread, two-sided slippage and commission are deducted from each closed trade using caller-supplied cash-per-abstract-unit assumptions. Calibrate these to the broker before interpreting results.",
+            "position_sizing": "Abstract price-risk units only; NOT broker lots. Use /api/v1/risk/position-size with verified broker contract specifications for a broker-specific estimate.",
+            "entry_model": "Signal is evaluated after a 15m candle closes; entry is the next 15m candle open.",
+            "gap_model": "Stops/targets crossed by the next candle open are filled at that open; same-candle stop and target touches resolve stop-first.",
             "open_trades_at_end": "Excluded from closed-trade statistics",
         },
         "summary": {
@@ -167,5 +196,5 @@ def run_backtest(
         },
         "trades": trades[-100:],
         "trade_list_truncated": len(trades) > 100,
-        "warning": "Research only. No backtest guarantees future profitability. Position units are abstract price-risk units, not broker lots. Results depend on the cost assumptions supplied and do not model variable spreads, market impact, financing, gap fills, broker contract specifications or all data-quality effects.",
+        "warning": "Research only. No backtest guarantees future profitability. Position units are abstract, not broker lots. Results depend on cost assumptions and do not model variable spreads, market impact, financing, all gap/slippage effects, broker contract specifications or all data-quality effects.",
     }
