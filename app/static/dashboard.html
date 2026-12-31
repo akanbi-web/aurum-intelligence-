@@ -58,7 +58,7 @@ async function load(){
   el('trend').textContent='H4 EMA50/200: '+(h.value||'—')+' · '+(h.pass?'PASS':'FAIL');
   el('levels').textContent='H1 Donchian 40: '+(b.direction||'—')+' · upper '+fmt(b.upper)+' · lower '+fmt(b.lower);
   el('confirm').textContent='H1 ADX(14): '+fmt(a.value)+' (must be >22) · '+(a.pass?'PASS':'FAIL');
-  el('session').textContent='M30 context: '+(c.m30_context_only||'—')+' (informational only)';
+  el('session').textContent='UTC signal window: '+(c.signal_session_utc&&c.signal_session_utc.pass?'PASS':'FAIL')+' · M30 context: '+(c.m30_context_only||'—')+' (informational only)';
   el('reasons').innerHTML=(data.reasons||[]).map(()=>'<div class="reason"></div>').join('');
   [...el('reasons').children].forEach((node,i)=>node.textContent=data.reasons[i]);
   el('updated').textContent='Checked '+new Date(data.as_of||Date.now()).toLocaleTimeString()+' · '+(data.status||'')+' · H4 '+data.completed_candles.h4+' / H1 '+data.completed_candles.h1+' closed bars';
