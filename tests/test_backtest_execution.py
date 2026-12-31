@@ -28,7 +28,7 @@ def test_backtest_enters_at_next_bar_open_not_signal_close(monkeypatch):
 
     monkeypatch.setattr(engine, "analyse_top_down", lambda *args, **kwargs: {
         "decision": "BUY",
-        "risk": {"stop_loss": 99.0, "take_profit": 105.0},
+        "risk": {"stop_loss": 99.0, "take_profit": 108.0, "minimum_reward_to_risk": 1.0},
     })
     result = engine.run_backtest(h4, h1, m15)
     assert result["summary"]["trades"] == 1
